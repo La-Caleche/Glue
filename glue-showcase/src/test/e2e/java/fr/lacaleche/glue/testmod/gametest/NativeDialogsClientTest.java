@@ -22,11 +22,13 @@ public final class NativeDialogsClientTest implements FabricClientGameTest {
                 new FileDialogs.FileFilter("Images", "*.png", "jpg,jpeg")));
         this.expectCancellation(context, "save-file dialog", () -> FileDialogs.showSaveDialogInDefaultFolder("cancel-this-dialog.txt",
                 new FileDialogs.FileFilter("Text Files", ".txt", "md,")));
+        this.expectCancellation(context, "multiple-file dialog", () -> FileDialogs.showOpenMultipleDialog(null,
+                new FileDialogs.FileFilter("Images", "png")));
         this.expectCancellation(context, "folder dialog", FileDialogs::showOpenFolderDialog);
     }
 
-    private void expectCancellation(ClientGameTestContext context, String description, Supplier<CompletableFuture<Optional<String>>> open) {
-        Optional<String> result = new ClientTest(context).await("cancel " + description,
+    private <T> void expectCancellation(ClientGameTestContext context, String description, Supplier<CompletableFuture<Optional<T>>> open) {
+        Optional<T> result = new ClientTest(context).await("cancel " + description,
                 context.computeOnClient(client -> open.get()), Duration.ofMinutes(2));
         if (result.isPresent()) throw new AssertionError("Expected cancellation of " + description + ", selected " + result.orElseThrow());
     }

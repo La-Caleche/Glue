@@ -7,6 +7,7 @@ import org.lwjgl.system.MemoryStack;
 import org.lwjgl.util.nfd.NFDFilterItem;
 import org.lwjgl.util.nfd.NativeFileDialog;
 
+import java.nio.IntBuffer;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -139,14 +140,14 @@ class NFDFileDialog implements FileDialogInterface {
      * synchronous rejection from a retired executor. Accepted dialogs are tracked only so that
      * shutdown can cancel the ones that have not started.
      */
-    private static CompletableFuture<Optional<String>> submit(Supplier<Optional<String>> dialog) {
+    private static <T> CompletableFuture<Optional<T>> submit(Supplier<Optional<T>> dialog) {
         synchronized (lifecycleLock) {
             if (stopping) {
                 return CompletableFuture.failedFuture(
                         new IllegalStateException("Native file dialogs are shutting down"));
             }
 
-            CompletableFuture<Optional<String>> future = CompletableFuture.supplyAsync(dialog, Dialogs.EXECUTOR);
+            CompletableFuture<Optional<T>> future = CompletableFuture.supplyAsync(dialog, Dialogs.EXECUTOR);
             pending.add(future);
             // Registered after the add on purpose: an inline completion runs this immediately and
             // removes what was just put in, rather than leaving it behind.
@@ -218,6 +219,54 @@ class NFDFileDialog implements FileDialogInterface {
     }
 
     @Override
+    public CompletableFuture<Optional<List<String>>> showOpenMultipleDialog(@Nullable String defaultPath,
+                                                                          FileDialogs.FileFilter... filters) {
+        return submit(() -> openMultipleDialogSync(defaultPath, filters));
+    }
+
+    public Optional<List<String>> openMultipleDialogSync(@Nullable String defaultPath, FileDialogs.FileFilter... filters) {
+        tryInit();
+
+        try (MemoryStack stack = MemoryStack.stackPush()) {
+            PointerBuffer out = stack.callocPointer(1);
+            NFDFilterItem.Buffer filter = createFilters(filters, stack);
+
+            int result = NativeFileDialog.NFD_OpenDialogMultiple(out, filter, defaultPath);
+
+            if (result != NativeFileDialog.NFD_OKAY) {
+                return cancellationOrFailure(result, "opening files", NativeFileDialog::NFD_GetError);
+            }
+            long pathSet = out.get(0);
+            try {
+                return Optional.of(pathsOf(pathSet, stack));
+            } finally {
+                NativeFileDialog.NFD_PathSet_Free(pathSet);
+            }
+        }
+    }
+
+    /** Reads every path of an NFD path set, in the order the dialog gave them; the set stays the caller's to free. */
+    private static List<String> pathsOf(long pathSet, MemoryStack stack) {
+        IntBuffer count = stack.mallocInt(1);
+        int counted = NativeFileDialog.NFD_PathSet_GetCount(pathSet, count);
+        if (counted != NativeFileDialog.NFD_OKAY) {
+            throw new IllegalStateException(nativeMessage("counting the chosen files", NativeFileDialog::NFD_GetError));
+        }
+
+        List<String> paths = new ArrayList<>(count.get(0));
+        PointerBuffer path = stack.mallocPointer(1);
+        for (int index = 0; index < count.get(0); index++) {
+            int read = NativeFileDialog.NFD_PathSet_GetPath(pathSet, index, path);
+            if (read != NativeFileDialog.NFD_OKAY) {
+                throw new IllegalStateException(nativeMessage("reading a chosen file", NativeFileDialog::NFD_GetError));
+            }
+            paths.add(path.getStringUTF8(0));
+            NativeFileDialog.NFD_PathSet_FreePath(path.get(0));
+        }
+        return List.copyOf(paths);
+    }
+
+    @Override
     public CompletableFuture<Optional<String>> showOpenFolderDialog(@Nullable String defaultPath) {
         return submit(() -> pickFolderSync(defaultPath));
     }
@@ -249,7 +298,7 @@ class NFDFileDialog implements FileDialogInterface {
      * @param action      what was being attempted, for the message ("saving a file")
      * @param errorDetail NFD's own account of the failure, consulted only for {@code NFD_ERROR}
      */
-    static Optional<String> cancellationOrFailure(int result, String action, Supplier<String> errorDetail) {
+    static <T> Optional<T> cancellationOrFailure(int result, String action, Supplier<String> errorDetail) {
         if (result == NativeFileDialog.NFD_CANCEL) return Optional.empty();
 
         if (result == NativeFileDialog.NFD_ERROR) {

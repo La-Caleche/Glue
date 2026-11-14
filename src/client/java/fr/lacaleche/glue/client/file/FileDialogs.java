@@ -5,6 +5,7 @@ import org.jetbrains.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Function;
@@ -116,6 +117,19 @@ public class FileDialogs {
     }
 
     /**
+     * Show the open file dialog, accepting several files at once.
+     *
+     * @param defaultPath Default folder to open to. If {@code null}, left to the discretion of the OS.
+     * @param filters     A list of file filters to use. If empty, all files are accepted.
+     * @return A future that completes once the dialog has closed, containing the chosen paths (at least one, in the
+     * order the OS gave them) or empty if cancelled, or completing exceptionally if the dialog could not be shown.
+     */
+    public static CompletableFuture<Optional<List<String>>> showOpenMultipleDialog(@Nullable String defaultPath,
+                                                                                   FileFilter... filters) {
+        return show(dialogs -> dialogs.showOpenMultipleDialog(defaultPath, filters));
+    }
+
+    /**
      * Show the open folder dialog.
      *
      * @param defaultPath Default folder to open to. If {@code null}, left to the discretion of the OS.
@@ -136,8 +150,8 @@ public class FileDialogs {
         return showOpenFolderDialog(null);
     }
 
-    private static CompletableFuture<Optional<String>> show(
-            Function<FileDialogInterface, CompletableFuture<Optional<String>>> dialog) {
+    private static <T> CompletableFuture<Optional<T>> show(
+            Function<FileDialogInterface, CompletableFuture<Optional<T>>> dialog) {
         try {
             return dialog.apply(init()).whenComplete((path, error) -> logFailure(error));
         } catch (RuntimeException e) {
