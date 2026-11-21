@@ -21,18 +21,19 @@ public class ItemsRegistry extends GlueRegistry {
         super(modId, idFunction);
     }
 
-    public Item register(ResourceKey<Item> itemKey, Item item) {
+    /** Registers the item under the key and returns it as its own type. */
+    public <T extends Item> T register(ResourceKey<Item> itemKey, T item) {
         return Registry.register(BuiltInRegistries.ITEM, itemKey, item);
     }
 
-    public Item register(ResourceLocation resourceLocation, Function<Item.Properties, Item> factory,
+    public <T extends Item> T register(ResourceLocation resourceLocation, Function<Item.Properties, T> factory,
                          Item.Properties settings) {
         final ResourceKey<Item> itemKey = ResourceKey.create(Registries.ITEM, resourceLocation);
-        Item item = factory.apply(settings.setId(itemKey));
+        T item = factory.apply(settings.setId(itemKey));
         return register(itemKey, item);
     }
 
-    public Item register(String name, Function<Item.Properties, Item> factory, Item.Properties settings) {
+    public <T extends Item> T register(String name, Function<Item.Properties, T> factory, Item.Properties settings) {
         final ResourceLocation identifier = this.id(name);
         return register(identifier, factory, settings);
     }
