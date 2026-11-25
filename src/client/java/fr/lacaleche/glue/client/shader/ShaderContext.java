@@ -55,7 +55,7 @@ public final class ShaderContext {
     private boolean blitPathLogged = false;
     private int sceneDepthTextureId = -1;
     private boolean isolatedCapture = false;
-    private RenderTarget sceneDepthCaptureTarget;
+    private int sceneDepthCaptureColorId;
     private int sceneDepthCaptureFboId = UNRESOLVED;
     private boolean sceneDepthRefusalReported = false;
 
@@ -142,7 +142,7 @@ public final class ShaderContext {
         this.capturing = capturing;
         this.activeCaptureTargetFboId = capturing ? captureFboId : 0;
         if (!capturing) {
-            sceneDepthCaptureTarget = null;
+            sceneDepthCaptureColorId = 0;
             sceneDepthCaptureFboId = UNRESOLVED;
         }
     }
@@ -153,12 +153,22 @@ public final class ShaderContext {
      */
     @ApiStatus.Internal
     public void captureOverSceneDepth(RenderTarget target) {
-        this.sceneDepthCaptureTarget = target;
+        captureOverSceneDepth(FramebufferHelper.getColorTextureId(target));
+    }
+
+    /**
+     * Makes the coming capture draw into the 2D colour texture {@code colorTextureId} over the scene's own
+     * depth, for a target that is not a {@link RenderTarget}, such as a float texture; cleared with the capture
+     * by {@link #setCapturing}.
+     */
+    @ApiStatus.Internal
+    public void captureOverSceneDepth(int colorTextureId) {
+        this.sceneDepthCaptureColorId = colorTextureId;
         this.sceneDepthCaptureFboId = UNRESOLVED;
     }
 
     public boolean isCapturingOverSceneDepth() {
-        return capturing && sceneDepthCaptureTarget != null;
+        return capturing && sceneDepthCaptureColorId > 0;
     }
 
     /**
@@ -172,7 +182,7 @@ public final class ShaderContext {
         int depthTextureId = RenderCompat.isIrisShaderEnabled()
                 ? RenderCompat.getIrisMainDepthGlId()
                 : boundDepthTextureId;
-        int colorTextureId = FramebufferHelper.getColorTextureId(sceneDepthCaptureTarget);
+        int colorTextureId = sceneDepthCaptureColorId;
         sceneDepthCaptureFboId = depthTextureId > 0 && colorTextureId > 0
                 ? sceneDepthCapture.attach(colorTextureId, depthTextureId)
                 : 0;
@@ -282,7 +292,7 @@ public final class ShaderContext {
         sceneDepthCapture.cleanup();
         sceneDepthCopy.cleanup();
         capturing = false;
-        sceneDepthCaptureTarget = null;
+        sceneDepthCaptureColorId = 0;
         sceneDepthCaptureFboId = UNRESOLVED;
         sceneDepthRefusalReported = false;
         isolatedCapture = false;

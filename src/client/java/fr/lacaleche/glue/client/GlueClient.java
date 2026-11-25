@@ -10,6 +10,7 @@ import fr.lacaleche.glue.client.render.BlockRenderer;
 import fr.lacaleche.glue.client.render.model.GlueBlockModels;
 import fr.lacaleche.glue.client.shader.PostShaderHandle;
 import fr.lacaleche.glue.client.shader.ShaderContext;
+import fr.lacaleche.glue.client.shader.bloom.Bloom;
 import fr.lacaleche.glue.client.shader.internal.DeferredDrawQueue;
 import fr.lacaleche.glue.client.shader.effect.PostChainDefinitionLoader;
 import fr.lacaleche.glue.client.shader.effect.TimedEffectDefinitionLoader;
@@ -42,8 +43,10 @@ public class GlueClient implements ClientModInitializer {
         RaycastUtils.register();
         OptionsScreenScroll.register();
 
+        Bloom.bootstrap();
         ClientLifecycleEvents.CLIENT_STOPPING.register(client -> {
             ShaderContext.get().cleanup();
+            Bloom.cleanup();
         });
 
         // Clear post-shader handle warnings on resource reload so missing chains are

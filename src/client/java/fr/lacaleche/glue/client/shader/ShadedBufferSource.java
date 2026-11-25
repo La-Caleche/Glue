@@ -124,7 +124,11 @@ public class ShadedBufferSource implements MultiBufferSource, AutoCloseable {
     }
 
     private void flush() {
-        if (useIsolatedCapture) {
+        if (ShaderContext.get().isCapturing()) {
+            // A capture is already open around this wrap, such as a bloom source's: draw into it, since
+            // captures do not nest.
+            ownSource.endBatch();
+        } else if (useIsolatedCapture) {
             endBatchIsolated();
         } else if (additive && !pipeline.writesDepth()) {
             // Additive without depth write: tested against the scene's own depth, so overlapping

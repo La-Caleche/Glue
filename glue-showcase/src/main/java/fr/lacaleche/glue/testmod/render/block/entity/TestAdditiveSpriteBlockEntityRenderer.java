@@ -4,6 +4,7 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import fr.lacaleche.glue.client.render.BillboardSprite;
 import fr.lacaleche.glue.client.shader.GluePipeline;
 import fr.lacaleche.glue.client.shader.ShadedBufferSource;
+import fr.lacaleche.glue.client.shader.bloom.Bloom;
 import fr.lacaleche.glue.compat.RenderCompat;
 import fr.lacaleche.glue.testmod.TestmodClient;
 import fr.lacaleche.glue.testmod.blocks.demo.TestAdditiveSpriteBlockEntity;
@@ -24,12 +25,17 @@ import org.joml.Matrix4f;
  *
  * <p>The pipeline does not write depth, so the sprites add up whatever their order and their dark
  * texels never hide one another. The bob height comes from {@link TestAdditiveSpriteBlockEntity#spriteCenterY}.</p>
+ *
+ * <p>The cluster is drawn a second time, dimmer, inside {@link Bloom#capture}: that light spreads into a halo
+ * around the sprites once the world is drawn. The same pipeline serves, as it writes no depth.</p>
  */
 public class TestAdditiveSpriteBlockEntityRenderer implements BlockEntityRenderer<TestAdditiveSpriteBlockEntity> {
 
     private static final ResourceLocation SPRITE_TEXTURE =
             TestmodClient.id("textures/imported/particle01.png");
     private static final float SPRITE_HALF_SIZE = 0.3f;
+    /** How much of the sprites' light spreads into their halo. */
+    private static final float GLOW_STRENGTH = 0.6f;
     /** Each sprite's offset from its cluster's centre, as {x, y, z}: overlapping, at different depths. */
     private static final float[][] CLUSTER_SPRITES = {
             {0f, 0f, -0.3f},
@@ -57,7 +63,11 @@ public class TestAdditiveSpriteBlockEntityRenderer implements BlockEntityRendere
         Matrix4f pose = poseStack.last().pose();
         sprite.facingCamera(Minecraft.getInstance().gameRenderer.getMainCamera());
 
-        drawCluster(AdditiveSpriteRenderer.getPipeline(), pose, 0.5f, centerY, half, 1.0f);
+        GluePipeline pipeline = AdditiveSpriteRenderer.getPipeline();
+        drawCluster(pipeline, pose, 0.5f, centerY, half, 1.0f);
+        if (Bloom.enabled()) {
+            Bloom.capture(() -> drawCluster(pipeline, pose, 0.5f, centerY, half, GLOW_STRENGTH));
+        }
     }
 
     private void drawCluster(GluePipeline pipeline, Matrix4f pose, float centerX, float centerY, float half, float colorMultiplier) {

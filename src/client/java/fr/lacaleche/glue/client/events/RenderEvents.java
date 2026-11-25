@@ -16,6 +16,9 @@ public class RenderEvents {
     /** Deferred lighting: composites Lumos into the frame before any consumer post-processing sees it. */
     public static final ResourceLocation PHASE_LIGHTING =
             ResourceLocation.fromNamespaceAndPath("glue", "lighting");
+    /** Bloom: adds the frame's glow halo, emitted light that the lighting phase never lights. */
+    public static final ResourceLocation PHASE_BLOOM =
+            ResourceLocation.fromNamespaceAndPath("glue", "bloom");
 
     public static final Event<Consumer<GuiGraphics>> RENDER_HUD = EventFactory.createArrayBacked(
             Consumer.class,
@@ -48,8 +51,9 @@ public class RenderEvents {
         // Registration order of this event is mod-init order, which is not guaranteed: a consumer that
         // depends on glue can still initialize before it. Post-processing effects register on the default
         // phase and MUST see the final lit frame, so pin the ordering explicitly rather than to luck:
-        // capture teardown, then lighting, then everyone else (post effects included).
+        // capture teardown, then lighting, then bloom, then everyone else (post effects included).
         POST_WORLD_RENDER.addPhaseOrdering(PHASE_CAPTURE, PHASE_LIGHTING);
-        POST_WORLD_RENDER.addPhaseOrdering(PHASE_LIGHTING, Event.DEFAULT_PHASE);
+        POST_WORLD_RENDER.addPhaseOrdering(PHASE_LIGHTING, PHASE_BLOOM);
+        POST_WORLD_RENDER.addPhaseOrdering(PHASE_BLOOM, Event.DEFAULT_PHASE);
     }
 }
