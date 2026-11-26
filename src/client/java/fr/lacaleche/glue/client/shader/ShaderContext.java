@@ -3,6 +3,7 @@ package fr.lacaleche.glue.client.shader;
 import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.textures.GpuTextureView;
+import fr.lacaleche.glue.client.events.RenderEvents;
 import fr.lacaleche.glue.client.shader.internal.GlDirectRenderer;
 import fr.lacaleche.glue.client.shader.internal.SceneColorCopy;
 import fr.lacaleche.glue.client.shader.internal.SceneDepthCapture;
@@ -60,6 +61,8 @@ public final class ShaderContext {
     private int sceneDepthCaptureColorId;
     private int sceneDepthCaptureFboId = UNRESOLVED;
     private boolean sceneDepthRefusalReported = false;
+    /** Whether this frame's world image is whole in the main target; see {@code RenderEvents.WORLD_COMPOSITED}. */
+    private boolean worldComposited = false;
 
     /**
      * Permanent isolated-capture FBO — not pooled because callers (post-processors)
@@ -127,13 +130,21 @@ public final class ShaderContext {
     /**
      * The main target's colour as it stands the first time this is asked for in a frame, for a shader that
      * samples what is behind it while drawing into the scene. GL state is restored, so a {@link RenderPassBinder}
-     * may call it. Null under a shader pack, whose colour means what the pack makes it, or with nothing to copy.
+     * may call it. Under a shader pack the main target holds nothing but the clear colour until the pack's final
+     * pass writes it: the copy is null before {@link RenderEvents#WORLD_COMPOSITED}, and from it on is the pack's
+     * image, in displayed space. Null too with nothing to copy.
      */
     public @Nullable GpuTextureView sceneColorCopy() {
-        if (RenderCompat.isIrisShaderEnabled()) return null;
+        if (RenderCompat.isIrisShaderEnabled() && !worldComposited) return null;
         int source = FramebufferHelper.getColorTextureId(Minecraft.getInstance().getMainRenderTarget());
         if (source <= 0) return null;
         return sceneColorCopy.copy(source);
+    }
+
+    /** Called by {@code LevelRendererMixin} as it fires {@link RenderEvents#WORLD_COMPOSITED}. */
+    @ApiStatus.Internal
+    public void markWorldComposited() {
+        this.worldComposited = true;
     }
 
     public boolean hasDepthBeenCopied() {
@@ -265,6 +276,7 @@ public final class ShaderContext {
         compositeQueue.clear();
         sceneDepthCopy.endFrame();
         sceneColorCopy.endFrame();
+        worldComposited = false;
     }
 
     private void blitCaptureToScreen(RenderTarget fbo, boolean additive, boolean compareDepth) {
@@ -308,6 +320,7 @@ public final class ShaderContext {
         sceneDepthCopy.cleanup();
         sceneColorCopy.cleanup();
         capturing = false;
+        worldComposited = false;
         sceneDepthCaptureColorId = 0;
         sceneDepthCaptureFboId = UNRESOLVED;
         sceneDepthRefusalReported = false;

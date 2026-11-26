@@ -5,6 +5,8 @@ import com.mojang.blaze3d.resource.GraphicsResourceAllocator;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import fr.lacaleche.glue.client.events.DrawSelectionEvents;
+import fr.lacaleche.glue.client.events.RenderEvents;
+import fr.lacaleche.glue.client.shader.ShaderContext;
 import fr.lacaleche.glue.client.utils.FrameMatrices;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
@@ -50,6 +52,17 @@ public class LevelRendererMixin {
                                            GpuBufferSlice fogBuffer, Vector4f fogColor, boolean isFoggy,
                                            CallbackInfo ci) {
         FrameMatrices.capture(frustumMatrix, projectionMatrix);
+    }
+
+    /**
+     * The frame graph has run and, an instruction earlier, Iris has written its pack's final pass; the model-view
+     * the level was drawn with is popped right after.
+     */
+    @Inject(method = "renderLevel", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/renderer/LevelTargetBundle;clear()V"))
+    private void glue$worldComposited(CallbackInfo ci) {
+        ShaderContext.get().markWorldComposited();
+        RenderEvents.WORLD_COMPOSITED.invoker().run();
     }
 
     @Inject(

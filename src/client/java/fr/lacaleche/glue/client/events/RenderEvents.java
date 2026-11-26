@@ -47,6 +47,22 @@ public class RenderEvents {
             }
     );
 
+    /**
+     * The world's image is whole: the level's frame graph has run, so the Fabulous transparency chain has composited
+     * its layers and an Iris shader pack has written its final pass into the main target. The camera's model-view is
+     * still set, so a listener draws into the world as it would during it, over everything the world drew; what it
+     * draws through a capture is composited before {@link #POST_WORLD_RENDER}, as from any other point of the frame.
+     * Render thread, once per level frame.
+     */
+    public static final Event<Runnable> WORLD_COMPOSITED = EventFactory.createArrayBacked(
+            Runnable.class,
+            listeners -> () -> {
+                for (Runnable listener : listeners) {
+                    listener.run();
+                }
+            }
+    );
+
     static {
         // Registration order of this event is mod-init order, which is not guaranteed: a consumer that
         // depends on glue can still initialize before it. Post-processing effects register on the default
