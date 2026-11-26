@@ -21,7 +21,8 @@ import org.jetbrains.annotations.ApiStatus;
  * }</pre>
  *
  * The halo is emitted light: it is added after the lighting phase, so a deferred light pass never lights it. Under a
- * shaderpack it is off, the pack owning the image and its own bloom.
+ * shaderpack the light is tested against the pack's depth and the halo is added over the pack's finished image, beside
+ * whatever bloom the pack draws itself.
  */
 @Environment(EnvType.CLIENT)
 public final class Bloom {
@@ -32,9 +33,12 @@ public final class Bloom {
     private Bloom() {
     }
 
-    /** Whether {@link #capture} draws this frame: false under a shaderpack. */
+    /**
+     * Whether {@link #capture} draws now: false only while a shaderpack renders its shadow pass, whose camera is the
+     * light's.
+     */
     public static boolean enabled() {
-        return !RenderCompat.isIrisShaderEnabled();
+        return !RenderCompat.isRenderingShadowPass();
     }
 
     /**
@@ -73,14 +77,12 @@ public final class Bloom {
 
     private static void composite() {
         if (!SOURCE.captured()) return;
-        if (enabled()) {
-            SavedGlState state = SavedGlState.save();
-            try {
-                PASS.apply(SOURCE.texture(), SOURCE.width(), SOURCE.height(),
-                        Minecraft.getInstance().getMainRenderTarget());
-            } finally {
-                state.restore();
-            }
+        SavedGlState state = SavedGlState.save();
+        try {
+            PASS.apply(SOURCE.texture(), SOURCE.width(), SOURCE.height(),
+                    Minecraft.getInstance().getMainRenderTarget());
+        } finally {
+            state.restore();
         }
         SOURCE.endFrame();
     }

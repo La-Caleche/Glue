@@ -9,7 +9,8 @@ drops it.
 - **`Bloom` has no `glue-docs` page yet.** Glue 3.18.0 adds `Bloom.enabled()` and `Bloom.capture(Runnable)`
   (`shader/bloom/Bloom.java`), shown by the showcase's additive sprite block; the separate `glue-docs`
   repository is not part of this workspace. What it would take: a page there with the capture contract (render
-  thread, during world rendering, no depth written, light adding up with 1 as white, off under a shaderpack).
+  thread, during world rendering, no depth written, light adding up with 1 as white, on under a shaderpack
+  since 3.21.0 but off in its shadow pass).
 
 - **`RenderEvents.WORLD_COMPOSITED` has no `glue-docs` page and no showcase example yet.** Glue 3.20.0 fires it
   from `LevelRendererMixin` once the level's frame graph has run and an Iris pack's final pass is written, and

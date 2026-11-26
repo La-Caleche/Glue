@@ -127,7 +127,7 @@ public class ShadedBufferSource implements MultiBufferSource, AutoCloseable {
         if (ShaderContext.get().isCapturing()) {
             // A capture is already open around this wrap, such as a bloom source's: draw into it, since
             // captures do not nest.
-            ownSource.endBatch();
+            endBatchWithOwnProgram();
         } else if (useIsolatedCapture) {
             endBatchIsolated();
         } else if (additive && !pipeline.writesDepth()) {
@@ -184,13 +184,18 @@ public class ShadedBufferSource implements MultiBufferSource, AutoCloseable {
         ctx.setCapturing(true, FramebufferHelper.getFramebufferId(targetFbo));
         ctx.captureOverSceneDepth(targetFbo);
         try {
-            if (RenderCompat.isIrisShaderEnabled()) {
-                RenderCompat.withIrisBypass(ownSource::endBatch);
-            } else {
-                ownSource.endBatch();
-            }
+            endBatchWithOwnProgram();
         } finally {
             ctx.setCapturing(false, 0);
+        }
+    }
+
+    /** Ends the batch into a capture, which the pipeline's own program draws: a shaderpack's is bypassed. */
+    private void endBatchWithOwnProgram() {
+        if (RenderCompat.isIrisShaderEnabled()) {
+            RenderCompat.withIrisBypass(ownSource::endBatch);
+        } else {
+            ownSource.endBatch();
         }
     }
 
@@ -209,11 +214,7 @@ public class ShadedBufferSource implements MultiBufferSource, AutoCloseable {
 
         ctx.setIsolatedCapture(true);
         try {
-            if (RenderCompat.isIrisShaderEnabled()) {
-                RenderCompat.withIrisBypass(ownSource::endBatch);
-            } else {
-                ownSource.endBatch();
-            }
+            endBatchWithOwnProgram();
         } finally {
             ctx.setIsolatedCapture(false);
         }
