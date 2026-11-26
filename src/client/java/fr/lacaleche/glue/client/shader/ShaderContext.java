@@ -4,6 +4,7 @@ import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.textures.GpuTextureView;
 import fr.lacaleche.glue.client.shader.internal.GlDirectRenderer;
+import fr.lacaleche.glue.client.shader.internal.SceneColorCopy;
 import fr.lacaleche.glue.client.shader.internal.SceneDepthCapture;
 import fr.lacaleche.glue.client.shader.internal.SceneDepthCopy;
 import fr.lacaleche.glue.client.utils.FramebufferHelper;
@@ -47,6 +48,7 @@ public final class ShaderContext {
     private final GlDirectRenderer renderer = new GlDirectRenderer();
     private final SceneDepthCapture sceneDepthCapture = new SceneDepthCapture();
     private final SceneDepthCopy sceneDepthCopy = new SceneDepthCopy();
+    private final SceneColorCopy sceneColorCopy = new SceneColorCopy();
 
     private boolean capturing = false;
     private int activeCaptureTargetFboId = 0;
@@ -120,6 +122,18 @@ public final class ShaderContext {
         if (source <= 0) source = FramebufferHelper.getDepthTextureId(Minecraft.getInstance().getMainRenderTarget());
         if (source <= 0) return null;
         return sceneDepthCopy.copy(source);
+    }
+
+    /**
+     * The main target's colour as it stands the first time this is asked for in a frame, for a shader that
+     * samples what is behind it while drawing into the scene. GL state is restored, so a {@link RenderPassBinder}
+     * may call it. Null under a shader pack, whose colour means what the pack makes it, or with nothing to copy.
+     */
+    public @Nullable GpuTextureView sceneColorCopy() {
+        if (RenderCompat.isIrisShaderEnabled()) return null;
+        int source = FramebufferHelper.getColorTextureId(Minecraft.getInstance().getMainRenderTarget());
+        if (source <= 0) return null;
+        return sceneColorCopy.copy(source);
     }
 
     public boolean hasDepthBeenCopied() {
@@ -250,6 +264,7 @@ public final class ShaderContext {
         }
         compositeQueue.clear();
         sceneDepthCopy.endFrame();
+        sceneColorCopy.endFrame();
     }
 
     private void blitCaptureToScreen(RenderTarget fbo, boolean additive, boolean compareDepth) {
@@ -291,6 +306,7 @@ public final class ShaderContext {
         }
         sceneDepthCapture.cleanup();
         sceneDepthCopy.cleanup();
+        sceneColorCopy.cleanup();
         capturing = false;
         sceneDepthCaptureColorId = 0;
         sceneDepthCaptureFboId = UNRESOLVED;
