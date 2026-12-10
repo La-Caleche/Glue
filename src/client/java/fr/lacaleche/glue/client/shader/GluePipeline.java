@@ -7,6 +7,7 @@ import com.mojang.blaze3d.shaders.UniformType;
 import com.mojang.blaze3d.vertex.ByteBufferBuilder;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.VertexFormat;
+import fr.lacaleche.glue.client.shader.internal.CaptureClass;
 import fr.lacaleche.glue.client.shader.internal.RenderPassBinders;
 import fr.lacaleche.glue.client.shader.internal.RuntimePipelines;
 import fr.lacaleche.glue.compat.RenderCompat;
@@ -46,7 +47,7 @@ public class GluePipeline {
 
     private final String name;
     private final RenderPipeline pipeline;
-    private final boolean additive;
+    private final CaptureClass captureClass;
     private final PipelineCategory category;
     private final boolean runtime;
 
@@ -70,11 +71,11 @@ public class GluePipeline {
                 }
             };
 
-    private GluePipeline(String name, RenderPipeline pipeline, boolean additive, PipelineCategory category,
+    private GluePipeline(String name, RenderPipeline pipeline, CaptureClass captureClass, PipelineCategory category,
                          boolean runtime) {
         this.name = name;
         this.pipeline = pipeline;
-        this.additive = additive;
+        this.captureClass = captureClass;
         this.category = category;
         this.runtime = runtime;
     }
@@ -203,10 +204,6 @@ public class GluePipeline {
         return new Builder(location, null, null);
     }
 
-    private static boolean isAdditiveBlend(@Nullable BlendFunction blend) {
-        return blend == BlendFunction.LIGHTNING || blend == BlendFunction.ADDITIVE;
-    }
-
     public RenderPipeline getPipeline() {
         return pipeline;
     }
@@ -215,12 +212,14 @@ public class GluePipeline {
         return name;
     }
 
-    /**
-     * Whether this pipeline uses additive blending ({@code LIGHTNING} or {@code ADDITIVE}).
-     * Used by {@link ShadedBufferSource} to select the correct blit blend mode.
-     */
+    /** Whether this pipeline uses additive blending ({@code LIGHTNING} or {@code ADDITIVE}). */
     public boolean isAdditive() {
-        return additive;
+        return captureClass == CaptureClass.ADDITIVE;
+    }
+
+    /** How a capture of this pipeline's blend is cleared and composited, read from its {@link BlendFunction}. */
+    public CaptureClass captureClass() {
+        return captureClass;
     }
 
     public boolean writesDepth() {
@@ -572,7 +571,7 @@ public class GluePipeline {
             RenderPipeline pipeline = RenderPipelines.register(pipelineBuilder(location.getPath(), vertShader, fragShader).build());
             RenderCompat.assignIrisProgram(pipeline, irisProgram);
 
-            return new GluePipeline(location.getPath(), pipeline, isAdditiveBlend(blendFunction), category, false);
+            return new GluePipeline(location.getPath(), pipeline, CaptureClass.of(blendFunction), category, false);
         }
 
         /**
@@ -612,7 +611,7 @@ public class GluePipeline {
                 return new RuntimePipelineResult.Failed(log);
             RenderCompat.assignIrisProgram(pipeline, irisProgram);
 
-            GluePipeline built = new GluePipeline(location.getPath(), pipeline, isAdditiveBlend(blendFunction), category, true);
+            GluePipeline built = new GluePipeline(location.getPath(), pipeline, CaptureClass.of(blendFunction), category, true);
             RuntimePipelines.register(built, sources);
             return new RuntimePipelineResult.Compiled(built);
         }

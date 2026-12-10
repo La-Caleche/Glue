@@ -7,6 +7,7 @@ import com.mojang.blaze3d.vertex.VertexConsumer;
 import fr.lacaleche.glue.client.mixin.shader.pipeline.CompositeRenderTypeAccessor;
 import fr.lacaleche.glue.client.mixin.shader.pipeline.CompositeStateAccessor;
 import fr.lacaleche.glue.client.mixin.shader.pipeline.TextureStateShardAccessor;
+import fr.lacaleche.glue.client.shader.internal.CaptureClass;
 import fr.lacaleche.glue.client.shader.internal.NoopVertexConsumer;
 import fr.lacaleche.glue.client.utils.FramebufferHelper;
 import fr.lacaleche.glue.compat.RenderCompat;
@@ -52,7 +53,7 @@ public class ShadedBufferSource implements MultiBufferSource, AutoCloseable {
     private static final int DEFAULT_BUFFER_SIZE = GlueConstants.DEFAULT_BUFFER_SIZE;
 
     private final GluePipeline pipeline;
-    private final boolean additive;
+    private final CaptureClass captureClass;
     private final SequencedMap<RenderType, ByteBufferBuilder> fixedBuffers = new LinkedHashMap<>();
     private final ByteBufferBuilder sharedBuffer = new ByteBufferBuilder(DEFAULT_BUFFER_SIZE);
     private final MultiBufferSource.BufferSource ownSource;
@@ -68,7 +69,7 @@ public class ShadedBufferSource implements MultiBufferSource, AutoCloseable {
 
     public ShadedBufferSource(GluePipeline pipeline, boolean isolatedCapture) {
         this.pipeline = pipeline;
-        this.additive = pipeline.isAdditive();
+        this.captureClass = pipeline.captureClass();
         this.useIsolatedCapture = isolatedCapture;
         this.ownSource = MultiBufferSource.immediateWithBuffers(fixedBuffers, sharedBuffer);
     }
@@ -130,15 +131,14 @@ public class ShadedBufferSource implements MultiBufferSource, AutoCloseable {
             endBatchWithOwnProgram();
         } else if (useIsolatedCapture) {
             endBatchIsolated();
-        } else if (additive && !pipeline.writesDepth()) {
-            // Additive without depth write: tested against the scene's own depth, so overlapping
-            // sprites add up whatever order they are drawn in, dark texels included.
+        } else if (!pipeline.writesDepth() && (pipeline.isAdditive() || RenderCompat.isIrisShaderEnabled())) {
+            // Tested against the scene's own depth: overlapping sprites add up in any draw order, and under a pack
+            // a copied depth would equal the scene's where nothing writes it, so the blit would drop the batch.
             captureOverSceneDepth();
         } else if (RenderCompat.isIrisShaderEnabled()) {
-            // Iris path: skip depth copy when additive (we want the captured
-            // sprite to draw unconditionally; final blit composites additively).
-            captureWithPooledFbo(!additive, true, "iris");
-        } else if (additive) {
+            // An additive capture keeps its own depth only, so it draws over what the copy would hide.
+            captureWithPooledFbo(!pipeline.isAdditive(), true, "iris");
+        } else if (pipeline.isAdditive()) {
             // Vanilla additive: DO copy depth so the sprite is properly
             // occluded by terrain during capture. The deferred blit later
             // discards near-black pixels and composites additively, after
@@ -152,8 +152,8 @@ public class ShadedBufferSource implements MultiBufferSource, AutoCloseable {
     private void captureWithPooledFbo(boolean copyDepth, boolean withIrisBypass, String pathLabel) {
         ShaderContext ctx = ShaderContext.get();
         RenderTarget targetFbo = ctx.acquirePooledFbo();
-        FramebufferHelper.clear(targetFbo, 0f, 0f, 0f, 0f);
-        ctx.enqueueComposite(targetFbo, additive, true);
+        captureClass.clear(targetFbo);
+        ctx.enqueueComposite(targetFbo, captureClass, true);
 
         ctx.setShouldCopyDepth(copyDepth);
         ctx.setDepthAlreadyCopied(false);
@@ -170,15 +170,15 @@ public class ShadedBufferSource implements MultiBufferSource, AutoCloseable {
 
         if (!ctx.isBlitPathLogged()) {
             ctx.markBlitPathLogged();
-            LOGGER.info("[Glue-Path] {} capture using pooled FBO (additive={})", pathLabel, additive);
+            LOGGER.info("[Glue-Path] {} capture using pooled FBO ({})", pathLabel, captureClass);
         }
     }
 
     private void captureOverSceneDepth() {
         ShaderContext ctx = ShaderContext.get();
         RenderTarget targetFbo = ctx.acquirePooledFbo();
-        FramebufferHelper.clear(targetFbo, 0f, 0f, 0f, 0f);
-        ctx.enqueueComposite(targetFbo, true, false);
+        captureClass.clear(targetFbo);
+        ctx.enqueueComposite(targetFbo, captureClass, false);
 
         ctx.setShouldCopyDepth(false);
         ctx.setCapturing(true, FramebufferHelper.getFramebufferId(targetFbo));

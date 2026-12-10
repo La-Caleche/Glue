@@ -4,6 +4,7 @@ import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.textures.GpuTextureView;
 import fr.lacaleche.glue.client.events.RenderEvents;
+import fr.lacaleche.glue.client.shader.internal.CaptureClass;
 import fr.lacaleche.glue.client.shader.internal.GlDirectRenderer;
 import fr.lacaleche.glue.client.shader.internal.SceneColorCopy;
 import fr.lacaleche.glue.client.shader.internal.SceneDepthCapture;
@@ -260,8 +261,8 @@ public final class ShaderContext {
      * scene drew in front of the capture's own depth; a capture that wrote no depth was already tested.
      */
     @ApiStatus.Internal
-    public void enqueueComposite(RenderTarget fbo, boolean additive, boolean compareDepth) {
-        compositeQueue.add(new QueuedCapture(fbo, additive, compareDepth));
+    public void enqueueComposite(RenderTarget fbo, CaptureClass captureClass, boolean compareDepth) {
+        compositeQueue.add(new QueuedCapture(fbo, captureClass, compareDepth));
     }
 
     /**
@@ -270,7 +271,7 @@ public final class ShaderContext {
      */
     public void postCompositeBlit() {
         for (QueuedCapture qc : compositeQueue) {
-            blitCaptureToScreen(qc.fbo(), qc.additive(), qc.compareDepth());
+            blitCaptureToScreen(qc.fbo(), qc.captureClass(), qc.compareDepth());
             availableFbos.add(qc.fbo());
         }
         compositeQueue.clear();
@@ -279,12 +280,12 @@ public final class ShaderContext {
         worldComposited = false;
     }
 
-    private void blitCaptureToScreen(RenderTarget fbo, boolean additive, boolean compareDepth) {
+    private void blitCaptureToScreen(RenderTarget fbo, CaptureClass captureClass, boolean compareDepth) {
         if (fbo == null) return;
         int captureColorId = FramebufferHelper.getColorTextureId(fbo);
         int captureDepthId = FramebufferHelper.getDepthTextureId(fbo);
         if (captureColorId <= 0 || captureDepthId <= 0) return;
-        renderer.blitCapture(captureColorId, captureDepthId, sceneDepthTextureId, additive, compareDepth);
+        renderer.blitCapture(captureColorId, captureDepthId, sceneDepthTextureId, captureClass, compareDepth);
     }
 
     @ApiStatus.Internal
@@ -329,6 +330,6 @@ public final class ShaderContext {
         renderer.cleanup();
     }
 
-    record QueuedCapture(RenderTarget fbo, boolean additive, boolean compareDepth) {
+    record QueuedCapture(RenderTarget fbo, CaptureClass captureClass, boolean compareDepth) {
     }
 }

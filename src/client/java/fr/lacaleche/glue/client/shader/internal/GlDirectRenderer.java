@@ -183,14 +183,14 @@ public class GlDirectRenderer {
         state.restore();
     }
 
-    public void blitCapture(int captureColorId, int captureDepthId, int sceneDepthId, boolean additive,
+    public void blitCapture(int captureColorId, int captureDepthId, int sceneDepthId, CaptureClass captureClass,
                             boolean compareDepth) {
         int program = getOrCreateProgram("glue_depth_blit", "glue_depth_blit.vsh", "glue_depth_blit.fsh");
         if (program == 0) return;
         SavedGlState state = SavedGlState.save();
 
-        setupBlitState(program, additive);
-        bindUniforms(program, captureColorId, captureDepthId, sceneDepthId, additive, compareDepth);
+        setupBlitState(program, captureClass);
+        bindUniforms(program, captureColorId, captureDepthId, sceneDepthId, captureClass, compareDepth);
         drawFullscreenQuad(program);
 
         state.restore();
@@ -241,7 +241,7 @@ public class GlDirectRenderer {
         }
     }
 
-    private void setupBlitState(int program, boolean additive) {
+    private void setupBlitState(int program, CaptureClass captureClass) {
         RenderTarget mainTarget = Minecraft.getInstance().getMainRenderTarget();
         int mainFboId = FramebufferHelper.getFramebufferId(mainTarget);
 
@@ -251,20 +251,14 @@ public class GlDirectRenderer {
 
         GL20.glUseProgram(program);
 
-        GL11.glEnable(GL11.GL_BLEND);
-        if (additive) {
-            GL14.glBlendFuncSeparate(GL11.GL_ONE, GL11.GL_ONE, GL11.GL_ONE, GL11.GL_ONE);
-        } else {
-            GL14.glBlendFuncSeparate(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA, GL11.GL_ONE,
-                    GL11.GL_ONE_MINUS_SRC_ALPHA);
-        }
+        captureClass.enableCompositeBlend();
         GL11.glDisable(GL11.GL_DEPTH_TEST);
         GL11.glDepthMask(false);
         GL11.glDisable(GL11.GL_CULL_FACE);
     }
 
     private void bindUniforms(int program, int captureColorId, int captureDepthId,
-                              int sceneDepthId, boolean additive, boolean compareDepth) {
+                              int sceneDepthId, CaptureClass captureClass, boolean compareDepth) {
         GL13.glActiveTexture(GL13.GL_TEXTURE0);
         GL11.glBindTexture(GL11.GL_TEXTURE_2D, captureColorId);
         int loc0 = GL20.glGetUniformLocation(program, "CaptureColor");
@@ -292,14 +286,14 @@ public class GlDirectRenderer {
         if (locHas >= 0)
             GL20.glUniform1i(locHas, hasSceneDepth && compareDepth ? 1 : 0);
 
-        int locAdditive = GL20.glGetUniformLocation(program, "IsAdditive");
-        if (locAdditive >= 0)
-            GL20.glUniform1i(locAdditive, additive ? 1 : 0);
+        int locDiscard = GL20.glGetUniformLocation(program, "DiscardRule");
+        if (locDiscard >= 0)
+            GL20.glUniform1i(locDiscard, captureClass.discardRule());
 
         if (!blitLogged) {
             blitLogged = true;
-            LOGGER.info("[Glue-Blit] captureColor={}, captureDepth={}, sceneDepth={}, additive={}",
-                    captureColorId, captureDepthId, effectiveSceneDepthId, additive);
+            LOGGER.info("[Glue-Blit] captureColor={}, captureDepth={}, sceneDepth={}, {}",
+                    captureColorId, captureDepthId, effectiveSceneDepthId, captureClass);
         }
     }
 
