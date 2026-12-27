@@ -13,6 +13,12 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 @Mixin(GameRenderer.class)
 public class GameRendererViewportMixin {
 
+    /** The camera reads the window's size for its projection and its frustum as it updates. */
+    @Inject(method = "update", at = @At("HEAD"))
+    private void glue$beginViewportFrame(DeltaTracker deltaTracker, CallbackInfo ci) {
+        GameViewportStage.beginFrame();
+    }
+
     @Inject(method = "extract", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/client/gui/Gui;extractRenderState(Lnet/minecraft/client/DeltaTracker;ZZ)V"))
     private void glue$beginViewportGui(DeltaTracker deltaTracker, boolean advanceGameTime, CallbackInfo ci) {

@@ -16,7 +16,7 @@ import net.minecraft.client.renderer.item.ItemStackRenderState;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.world.item.ItemDisplayContext;
-import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.ItemStackTemplate;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
@@ -28,7 +28,7 @@ import org.jetbrains.annotations.Nullable;
 public class TestShaderBlockEntityRenderer
         implements BlockEntityRenderer<TestShaderBlockEntity, TestShaderBlockEntityRenderer.State> {
 
-    private static final ItemStack DISPLAY_ITEM = new ItemStack(Items.DIAMOND_SWORD);
+    private static final ItemStackTemplate DISPLAY_ITEM = new ItemStackTemplate(Items.DIAMOND_SWORD);
 
     private final ItemModelResolver itemModels;
 
@@ -52,7 +52,8 @@ public class TestShaderBlockEntityRenderer
         BlockEntityRenderer.super.extractRenderState(entity, state, partialTick, cameraPos, breakProgress);
         state.time = (entity.getTicks() + partialTick) / 20f;
         state.pipeline = TestShaderPipelines.get(entity.getShaderIndex());
-        this.itemModels.updateForTopItem(state.item, DISPLAY_ITEM, ItemDisplayContext.FIXED, entity.getLevel(), null, 0);
+        this.itemModels.updateForTopItem(state.item, DISPLAY_ITEM.create(), ItemDisplayContext.FIXED,
+                entity.getLevel(), null, 0);
     }
 
     @Override

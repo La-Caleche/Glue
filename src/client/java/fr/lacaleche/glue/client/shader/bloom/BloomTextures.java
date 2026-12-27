@@ -4,6 +4,7 @@ import fr.lacaleche.glue.client.render.gl.SavedGlState;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 import org.lwjgl.opengl.GL11;
+import org.lwjgl.opengl.GL12;
 import org.lwjgl.opengl.GL30;
 
 import java.nio.ByteBuffer;
@@ -23,6 +24,8 @@ final class BloomTextures {
             GL11.glBindTexture(GL11.GL_TEXTURE_2D, texture);
             GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, GL30.GL_RGBA16F, width, height, 0, GL11.GL_RGBA, GL11.GL_FLOAT,
                     (ByteBuffer) null);
+            // The game's samplers filter between mips, and a texture that does not say it has one level reads black.
+            GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL12.GL_TEXTURE_MAX_LEVEL, 0);
             return texture;
         } finally {
             state.restore();

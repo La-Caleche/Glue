@@ -16,7 +16,7 @@ import net.minecraft.client.renderer.item.ItemStackRenderState;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.world.item.ItemDisplayContext;
-import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.ItemStackTemplate;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
@@ -33,8 +33,8 @@ import org.jetbrains.annotations.Nullable;
 public class TestSpinningBlockEntityRenderer
         implements BlockEntityRenderer<TickingBlockEntity, TestSpinningBlockEntityRenderer.State> {
 
-    private static final ItemStack NETHER_STAR = new ItemStack(Items.NETHER_STAR);
-    private static final ItemStack AMETHYST = new ItemStack(Items.AMETHYST_SHARD);
+    private static final ItemStackTemplate NETHER_STAR = new ItemStackTemplate(Items.NETHER_STAR);
+    private static final ItemStackTemplate AMETHYST = new ItemStackTemplate(Items.AMETHYST_SHARD);
 
     private static final float STAR_HEIGHT = 2.2f;
     private static final float AMETHYST_HEIGHT = 1.75f;
@@ -69,8 +69,10 @@ public class TestSpinningBlockEntityRenderer
                                    ModelFeatureRenderer.@Nullable CrumblingOverlay breakProgress) {
         BlockEntityRenderer.super.extractRenderState(entity, state, partialTick, cameraPos, breakProgress);
         state.time = (entity.getTicks() + partialTick) / 20f;
-        this.itemModels.updateForTopItem(state.star, NETHER_STAR, ItemDisplayContext.FIXED, entity.getLevel(), null, 0);
-        this.itemModels.updateForTopItem(state.shard, AMETHYST, ItemDisplayContext.FIXED, entity.getLevel(), null, 0);
+        this.itemModels.updateForTopItem(state.star, NETHER_STAR.create(), ItemDisplayContext.FIXED,
+                entity.getLevel(), null, 0);
+        this.itemModels.updateForTopItem(state.shard, AMETHYST.create(), ItemDisplayContext.FIXED,
+                entity.getLevel(), null, 0);
     }
 
     @Override

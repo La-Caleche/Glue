@@ -14,7 +14,7 @@ import net.minecraft.client.renderer.state.level.CameraRenderState;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.core.Direction;
 import net.minecraft.world.item.ItemDisplayContext;
-import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.ItemStackTemplate;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
@@ -30,7 +30,7 @@ import org.jetbrains.annotations.Nullable;
 public class TestOutlineBlockEntityRenderer
         implements BlockEntityRenderer<TickingBlockEntity, TestOutlineBlockEntityRenderer.State> {
 
-    private static final ItemStack DISPLAY_ITEM = new ItemStack(Items.SEA_LANTERN);
+    private static final ItemStackTemplate DISPLAY_ITEM = new ItemStackTemplate(Items.SEA_LANTERN);
 
     private final ItemModelResolver itemModels;
 
@@ -50,8 +50,8 @@ public class TestOutlineBlockEntityRenderer
         float delta = (float) entity.getTicks() / 5;
         state.rotation = delta + partialTick / 20.0F;
         state.height = (float) Math.sin(delta / 10) / 10;
-        this.itemModels.updateForTopItem(state.item, DISPLAY_ITEM, ItemDisplayContext.GROUND, entity.getLevel(), null,
-                (int) entity.getBlockPos().asLong());
+        this.itemModels.updateForTopItem(state.item, DISPLAY_ITEM.create(), ItemDisplayContext.GROUND,
+                entity.getLevel(), null, (int) entity.getBlockPos().asLong());
     }
 
     @Override

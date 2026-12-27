@@ -59,9 +59,14 @@ public final class GameViewportStage {
         return worldStage ? null : windowTarget;
     }
 
-    /** Reads this frame's bounds. Runs before the camera and the render state read the window's size. */
+    /**
+     * Reads this frame's bounds, and drops what a frame that did not end left. Runs before the camera and the render
+     * state read the window's size.
+     */
     public static void beginFrame() {
         widenWindow();
+        worldStage = false;
+        guiScopes = 0;
         bounds = GameViewport.bounds();
         syncScreenLayout();
         if (bounds == null) {
