@@ -2,9 +2,7 @@ package fr.lacaleche.glue.testmod.render.block.entity;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
-import fr.lacaleche.glue.client.render.BillboardSprite;
 import fr.lacaleche.glue.client.shader.GluePipeline;
-import fr.lacaleche.glue.client.shader.ShadedBufferSource;
 import fr.lacaleche.glue.compat.RenderCompat;
 import fr.lacaleche.glue.testmod.blocks.demo.TestShaderBlockEntity;
 import fr.lacaleche.glue.testmod.render.TestShaderPipelines;
@@ -13,25 +11,29 @@ import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
 import net.minecraft.client.renderer.blockentity.state.BlockEntityRenderState;
 import net.minecraft.client.renderer.feature.ModelFeatureRenderer;
+import net.minecraft.client.renderer.item.ItemModelResolver;
+import net.minecraft.client.renderer.item.ItemStackRenderState;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
-import net.minecraft.resources.Identifier;
+import net.minecraft.client.renderer.texture.OverlayTexture;
+import net.minecraft.world.item.ItemDisplayContext;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
-import org.joml.Matrix4f;
 
 /**
- * Demonstrates drawing through a {@link GluePipeline} with a {@link ShadedBufferSource}: an item's texture on a
- * turning quad, through the pipeline that the block entity's cycling shader index picks. They all blend, so the quad
- * is one of the {@link WorldEffects}.
+ * Demonstrates rendering an item through a {@link GluePipeline} via {@link GluePipeline#wrap(SubmitNodeCollector)},
+ * selecting the active pipeline from the block entity's cycling shader index.
  */
 public class TestShaderBlockEntityRenderer
         implements BlockEntityRenderer<TestShaderBlockEntity, TestShaderBlockEntityRenderer.State> {
 
-    private static final Identifier TEXTURE = Identifier.withDefaultNamespace("textures/item/diamond_sword.png");
+    private static final ItemStack DISPLAY_ITEM = new ItemStack(Items.DIAMOND_SWORD);
 
-    private final BillboardSprite quad = new BillboardSprite();
+    private final ItemModelResolver itemModels;
 
     public TestShaderBlockEntityRenderer(BlockEntityRendererProvider.Context context) {
+        this.itemModels = context.itemModelResolver();
     }
 
     @Override
@@ -50,30 +52,24 @@ public class TestShaderBlockEntityRenderer
         BlockEntityRenderer.super.extractRenderState(entity, state, partialTick, cameraPos, breakProgress);
         state.time = (entity.getTicks() + partialTick) / 20f;
         state.pipeline = TestShaderPipelines.get(entity.getShaderIndex());
+        this.itemModels.updateForTopItem(state.item, DISPLAY_ITEM, ItemDisplayContext.FIXED, entity.getLevel(), null, 0);
     }
 
     @Override
     public void submit(State state, PoseStack poseStack, SubmitNodeCollector collector, CameraRenderState camera) {
-        GluePipeline pipeline = state.pipeline;
-        if (pipeline == null || RenderCompat.isRenderingShadowPass()) return;
+        if (state.pipeline == null || RenderCompat.isRenderingShadowPass()) return;
 
         poseStack.pushPose();
         poseStack.translate(0.5, 2.1 + Math.sin(state.time * 2) * 0.15, 0.5);
         poseStack.rotateDegrees(Axis.YP, state.time * 45f);
         poseStack.rotateDegrees(Axis.XP, 15f);
-        Matrix4f pose = new Matrix4f(poseStack.last().pose());
+        state.item.submit(poseStack, state.pipeline.wrap(collector), state.lightCoords, OverlayTexture.NO_OVERLAY, 0);
         poseStack.popPose();
-
-        WorldEffects.add(() -> {
-            try (ShadedBufferSource source = pipeline.wrap()) {
-                quad.emit(source.getBuffer(pipeline.renderType(TEXTURE)), pose, 0f, 0f, 0f, 0.5f, 0.5f,
-                        255, 255, 255, 255, state.lightCoords);
-            }
-        });
     }
 
     public static final class State extends BlockEntityRenderState {
 
+        private final ItemStackRenderState item = new ItemStackRenderState();
         private float time;
         private @Nullable GluePipeline pipeline;
     }

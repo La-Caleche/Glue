@@ -22,6 +22,7 @@ import org.joml.Vector4fc;
 import org.lwjgl.system.MemoryStack;
 
 import java.nio.ByteBuffer;
+import java.util.Objects;
 import java.util.function.Consumer;
 
 /**
@@ -104,6 +105,7 @@ public abstract class AbstractSceneRenderer {
      *             one before drew
      */
     public void renderRedirected(RenderPassDescriptor pass, int width, int height, Minecraft client) {
+        Objects.requireNonNull(pass, "pass");
         try {
             uploadProjection(createProjectionMatrix(width, height));
             draw(pass, client, () -> renderScene(client, new PoseStack()));

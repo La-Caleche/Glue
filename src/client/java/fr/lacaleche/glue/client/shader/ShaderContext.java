@@ -10,19 +10,23 @@ import fr.lacaleche.glue.client.shader.internal.BatchBuffers;
 import fr.lacaleche.glue.client.shader.internal.RuntimePipelines;
 import fr.lacaleche.glue.client.shader.internal.SceneCopy;
 import fr.lacaleche.glue.client.utils.FramebufferHelper;
+import fr.lacaleche.glue.compat.RenderCompat;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.SubmitNodeCollector;
 import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector4f;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.OptionalDouble;
 
 /**
  * Where a {@link GluePipeline#wrap() wrap} draws now, and what its shaders may read of the scene: the world's image
- * while {@link RenderEvents#WORLD_COMPOSITED} fires, or the pass opened around the wrap, such as a scene's.
+ * while {@link RenderEvents#WORLD_COMPOSITED} fires, or the pass opened around the wrap, such as a scene's. It also
+ * keeps what was submitted to {@link GluePipeline#wrap(SubmitNodeCollector)} for that image, and draws it.
  *
  * <p>The methods marked {@link ApiStatus.Internal} are Glue's own. Render thread only.</p>
  */
@@ -32,9 +36,12 @@ public final class ShaderContext {
     private static final ShaderContext INSTANCE = new ShaderContext();
 
     private final BatchBuffers batchBuffers = new BatchBuffers();
+    private final HeldGeometry heldGeometry = new HeldGeometry();
     private final SceneCopy sceneDepthCopy = new SceneCopy("Glue scene depth copy");
     private final SceneCopy sceneColorCopy = new SceneCopy("Glue scene colour copy");
 
+    /** What the level's geometry is submitted to, null before the first level is drawn. */
+    private @Nullable SubmitNodeCollector levelCollector;
     /** The pass opened around the draws, null while there is none. */
     private @Nullable RenderPassDescriptor openPass;
     /** Whether the world's image is whole and still the one drawn on; see {@link RenderEvents#WORLD_COMPOSITED}. */
@@ -80,13 +87,23 @@ public final class ShaderContext {
         return copy(sceneColorCopy, mainTarget().getColorTexture());
     }
 
-    /** Fires {@link RenderEvents#WORLD_COMPOSITED} through {@code listeners}, which may draw onto the world. */
+    /** Called as a level frame begins, before anything is submitted to {@code collector}. */
+    @ApiStatus.Internal
+    public void beginLevel(SubmitNodeCollector collector) {
+        levelCollector = collector;
+    }
+
+    /**
+     * Draws the geometry held for the finished world, then fires {@link RenderEvents#WORLD_COMPOSITED} through
+     * {@code listeners}, which may draw onto it too.
+     */
     @ApiStatus.Internal
     public void duringWorldComposited(Runnable listeners) {
         sceneDepthCopy.expire();
         sceneColorCopy.expire();
         worldComposited = true;
         try {
+            heldGeometry.drain(ShaderContext::drawHeld);
             listeners.run();
         } finally {
             worldComposited = false;
@@ -116,6 +133,7 @@ public final class ShaderContext {
     /** Called once a frame, as it ends, in menus too. */
     @ApiStatus.Internal
     public void endFrame() {
+        heldGeometry.clear();
         batchBuffers.endFrame();
         RuntimePipelines.endFrame();
     }
@@ -135,14 +153,24 @@ public final class ShaderContext {
         return batchBuffers;
     }
 
+    HeldGeometry heldGeometry() {
+        return heldGeometry;
+    }
+
+    /** See {@link GluePipeline#wrap(SubmitNodeCollector)}. */
+    SubmitNodeCollector collectorFor(GluePipeline pipeline, SubmitNodeCollector collector) {
+        PipelineCollector.Conditions conditions = new PipelineCollector.Conditions(levelCollector,
+                RenderCompat.isIrisShaderEnabled(), RenderCompat.isRenderingShadowPass(),
+                Minecraft.getInstance().gameRenderer.useImprovedTransparency());
+        return PipelineCollector.over(collector, pipeline, conditions, heldGeometry);
+    }
+
     /** @throws IllegalStateException when a wrap has nothing to draw on now */
     void requireTarget() {
         if (openPass == null && !worldComposited)
             throw new IllegalStateException("GluePipeline.wrap() draws onto the finished world while"
-                    + " RenderEvents.WORLD_COMPOSITED fires, or inside an AbstractSceneRenderer. Opaque or cut out"
-                    + " geometry can be drawn with the world itself instead, submitted from its renderer, where a"
-                    + " shader pack draws it with its own program:"
-                    + " collector.submitCustomGeometry(pose, pipeline.renderType(texture), ...)");
+                    + " RenderEvents.WORLD_COMPOSITED fires, or inside an AbstractSceneRenderer. From a renderer,"
+                    + " submit to pipeline.wrap(collector) instead");
     }
 
     /** The pass a batch draws in: the isolated target's, else the one opened around it, else the world's. */
@@ -162,6 +190,13 @@ public final class ShaderContext {
     private @Nullable GpuTextureView copy(SceneCopy copy, @Nullable GpuTexture source) {
         RenderSystem.assertOnRenderThread();
         return worldComposited && source != null ? copy.of(source) : null;
+    }
+
+    private static void drawHeld(GluePipeline pipeline, List<HeldGeometry.Submit> submits) {
+        try (ShadedBufferSource source = pipeline.wrap()) {
+            for (HeldGeometry.Submit submit : submits)
+                submit.geometry().render(submit.pose(), source.getBuffer(submit.type()));
+        }
     }
 
     private static RenderTarget mainTarget() {

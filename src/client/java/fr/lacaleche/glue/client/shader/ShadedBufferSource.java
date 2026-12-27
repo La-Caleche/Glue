@@ -12,9 +12,7 @@ import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 import net.minecraft.client.renderer.StagedVertexBuffer;
 import net.minecraft.client.renderer.rendertype.PreparedRenderType;
-import net.minecraft.client.renderer.rendertype.RenderSetup;
 import net.minecraft.client.renderer.rendertype.RenderType;
-import org.jetbrains.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -74,8 +72,12 @@ public class ShadedBufferSource implements AutoCloseable {
      * through this one with its texture; one without a texture is not drawn.
      */
     public VertexConsumer getBuffer(RenderType renderType) {
-        RenderType shaded = shaded(renderType);
-        if (shaded == null) return NoopVertexConsumer.INSTANCE;
+        RenderType shaded = pipeline.shaded(renderType);
+        if (shaded == null) {
+            if (REPORTED_TYPES.add(renderType.toString()))
+                LOGGER.debug("[Glue] Not drawn through {}, for want of a texture: {}", pipeline.getName(), renderType);
+            return NoopVertexConsumer.INSTANCE;
+        }
 
         return RenderCompat.withDeclaredVertexFormats(() -> {
             Batch batch = shaded.canConsolidateConsecutiveGeometry()
@@ -112,17 +114,6 @@ public class ShadedBufferSource implements AutoCloseable {
             if (broken) buffer.close();
             else context.batchBuffers().giveBack(buffer);
         }
-    }
-
-    private @Nullable RenderType shaded(RenderType renderType) {
-        if (renderType.pipeline() == pipeline.getPipeline()) return renderType;
-
-        RenderSetup.TextureBinding texture = renderType.state.textures.get(GluePipeline.TEXTURE_SAMPLER);
-        if (texture != null) return pipeline.renderType(texture.location());
-
-        if (REPORTED_TYPES.add(renderType.toString()))
-            LOGGER.debug("[Glue] Not drawn through {}, for want of a texture: {}", pipeline.getName(), renderType);
-        return null;
     }
 
     private Batch append(RenderType type) {

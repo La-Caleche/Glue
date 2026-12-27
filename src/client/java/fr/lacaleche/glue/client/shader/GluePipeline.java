@@ -19,6 +19,7 @@ import fr.lacaleche.glue.compat.RenderCompat;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.rendertype.RenderSetup;
 import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.resources.Identifier;
@@ -41,21 +42,23 @@ import java.util.function.Consumer;
  * full control. All factories delegate to {@link Builder} — a single code path
  * for construction.</p>
  *
- * <p>Two ways to draw with it in the world:</p>
+ * <p>Three ways to draw with it in the world:</p>
  * <ul>
- *   <li>Opaque or cut out geometry is submitted from its renderer, and takes its place among the world's:
+ *   <li>A vanilla item, model or block, and geometry that blends or must keep its own look under a shader pack, is
+ *       submitted from its renderer to {@link #wrap(SubmitNodeCollector)}.</li>
+ *   <li>Opaque or cut out geometry may go to the game's collector, and takes its place among the world's:
  *       {@code collector.submitCustomGeometry(pose, pipeline.renderType(texture), ...)}. Under a shader pack the
  *       pack gives it its look: it is drawn by the pack's program that {@link Builder#irisProgram} names, not by
  *       this pipeline's shaders, and casts no shadow.</li>
- *   <li>Geometry that blends, reads the scene, or must keep its own look under a pack goes through {@link #wrap()},
- *       once the world is drawn.</li>
+ *   <li>Geometry that reads the scene, binds uniforms of its own or comes from no renderer goes through
+ *       {@link #wrap()}, once the world is drawn.</li>
  * </ul>
  */
 @Environment(EnvType.CLIENT)
 public class GluePipeline {
 
     private static final int MAX_RENDER_TYPE_CACHE = 16;
-    static final String TEXTURE_SAMPLER = "Sampler0";
+    private static final String TEXTURE_SAMPLER = "Sampler0";
 
     private final String name;
     private final RenderPipeline pipeline;
@@ -195,6 +198,14 @@ public class GluePipeline {
         return name;
     }
 
+    /** As {@link RenderType#hasBlending()}, for every type of this pipeline. */
+    boolean blends() {
+        for (ColorTargetState target : pipeline.getColorTargetStates()) {
+            if (target != null && target.blendFunction().isPresent()) return true;
+        }
+        return false;
+    }
+
     /** Whether this pipeline uses additive blending ({@code LIGHTNING} or {@code ADDITIVE}). */
     public boolean isAdditive() {
         for (ColorTargetState target : pipeline.getColorTargetStates()) {
@@ -221,7 +232,8 @@ public class GluePipeline {
 
     /**
      * Frees a runtime pipeline's program. Call it on the render thread, outside any wrap, once nothing draws
-     * through it. A second call does nothing.
+     * through it: not between a submission to {@link #wrap(SubmitNodeCollector)} and the end of its frame. A second
+     * call does nothing.
      *
      * @throws IllegalStateException for a pipeline built from resources, which the resource reload owns
      */
@@ -258,12 +270,22 @@ public class GluePipeline {
         return binders.get(type);
     }
 
+    /** {@code type} when it is this pipeline's, else this pipeline's type for its texture, null when it has none. */
+    @Nullable RenderType shaded(RenderType type) {
+        if (type.pipeline() == pipeline) return type;
+
+        RenderSetup.TextureBinding texture = type.state.textures.get(TEXTURE_SAMPLER);
+        return texture == null ? null : renderType(texture.location());
+    }
+
     /**
      * Returns the standard {@link RenderType} for this pipeline, dispatched by category.
      * Results are cached per texture in an LRU cache (max {@value MAX_RENDER_TYPE_CACHE} entries).
      *
      * <p>Submitted to the game, a type is drawn by the shader pack's program when there is a pack, and through this
-     * pipeline's shaders otherwise. {@link #wrap()} always draws through these shaders.</p>
+     * pipeline's shaders otherwise. A type that blends must not be: under improved transparency the game asks for
+     * pipelines a Glue type does not have, and throws. {@link #wrap(SubmitNodeCollector)} takes both, and draws them
+     * through these shaders.</p>
      */
     public RenderType renderType(Identifier texture) {
         return switch (category) {
@@ -282,9 +304,7 @@ public class GluePipeline {
      * RenderType lit = pipeline.renderType(SPRITE_TEXTURE, "lit", RenderSetup.RenderSetupBuilder::useLightmap);
      * }</pre>
      *
-     * <p>Submitted to the game, it is drawn as {@link #renderType(Identifier)} says. A type that blends must not be:
-     * under improved transparency the game asks for pipelines a Glue type does not have, and throws. Draw it through
-     * {@link #wrap()}.</p>
+     * <p>Submitted to the game, it is drawn as {@link #renderType(Identifier)} says.</p>
      *
      * @param texture       texture to bind as {@code Sampler0}, when the pipeline declares it
      * @param stateKey      stable string key for this customization
@@ -379,6 +399,44 @@ public class GluePipeline {
      */
     public ShadedBufferSource wrap() {
         return new ShadedBufferSource(this);
+    }
+
+    /**
+     * {@code collector}, except that the items, models, blocks and custom geometry submitted to it are drawn through
+     * this pipeline, with their own texture. For a renderer's {@code submit}:
+     * <pre>{@code
+     * state.item.submit(poseStack, pipeline.wrap(collector), state.lightCoords, OverlayTexture.NO_OVERLAY, 0);
+     * }</pre>
+     *
+     * <p>In the world these shaders are the ones seen, with and without a shader pack. The game draws the geometry
+     * among its own when it can, before the water. Under a pack, or when this pipeline blends under improved
+     * transparency, Glue holds it and draws it onto the finished world, before the listeners of
+     * {@link RenderEvents#WORLD_COMPOSITED}, whatever {@linkplain SubmitNodeCollector#order order} it was given: what
+     * was submitted must not change before. It is then hidden by water and stained glass in front of it, and under
+     * improved transparency by all that blends, rain and particles included.
+     *
+     * <p>A collector that is not the level's is given the geometry at once: a scene draws it through this pipeline,
+     * and the first-person hand gives it the look of the pack when there is one. In a pack's shadow pass this returns
+     * {@code collector} itself, and the item casts its usual shadow; a renderer that wants none returns early when
+     * {@link RenderCompat#isRenderingShadowPass()}. It also returns the collector of another mod itself, when this
+     * pipeline blends under improved transparency: the item keeps its own look, where the game would throw.
+     *
+     * <p>What this pipeline cannot draw goes to {@code collector} as it came: text, name tags, leashes, flames,
+     * shadows, particles, moving blocks, the cracks of a block, and any type without a texture. The enchantment glint
+     * and the glowing outline are left out. Wrapping a collector that is already wrapped replaces its pipeline: the
+     * geometry is drawn once, through this one.
+     *
+     * <p>Custom geometry must write every element of this pipeline's vertex format, as through {@link #wrap()}. Its
+     * drawing throws an {@link IllegalStateException} when one of the game's is missing, but not when one of the mod's
+     * own is. In the game, an end portal's writes its position alone, and a map's lacks what the entity format asks.
+     *
+     * <p>Wrap in each {@code submit}, without keeping the result: a pack or an option may change what it does.
+     *
+     * <p>A type from {@link #createRenderType} with a binder is refused with an {@link IllegalArgumentException}: draw
+     * it through {@link #wrap()}.
+     */
+    public SubmitNodeCollector wrap(SubmitNodeCollector collector) {
+        return ShaderContext.get().collectorFor(this, collector);
     }
 
     /**

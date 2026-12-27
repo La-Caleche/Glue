@@ -57,7 +57,8 @@ world over the full 20-block ray. The showcase also adds its own page and a text
 | `BlockShapeProvider` (shapes generated from models) | `datagen/ShowcaseBlockShapes.java`, `blocks/demo/TestShapeBlock.java`, `blocks/demo/TestChairBlock.java`, `blocks/demo/TestStoveBlock.java` |
 | `IHaveBigOutline` (oversized selection box) | `TestOutlineBlock`, `TestShaderBlock`, `TestSpinningBlock` |
 | `GlueTransformStack` (fluent transforms) | `render/block/entity/TestOutlineBlockEntityRenderer.java` (basic), `TestSpinningBlockEntityRenderer.java` (advanced `then()`) |
-| `GluePipeline` + `ShadedBufferSource` (geometry over the finished world) | `TestShaderBlockEntityRenderer.java`, `TestAdditiveSpriteBlockEntityRenderer.java` |
+| `GluePipeline.wrap(collector)` (a vanilla item through a shader) | `TestShaderBlockEntityRenderer.java`, `TestSpinningBlockEntityRenderer.java` |
+| `GluePipeline` + `ShadedBufferSource` (geometry over the finished world) | `TestAdditiveSpriteBlockEntityRenderer.java` |
 | `Bloom` (halo around emitted light) | `TestAdditiveSpriteBlockEntityRenderer.java` |
 | Data-driven `GluePipeline` loading | `AdditiveSpriteRenderer.java` (+ `glue/pipelines/*.json`) |
 | Cycling all registered pipelines | `render/TestShaderPipelines.java` (used by the shader block) |
@@ -154,8 +155,8 @@ use the full binary class name from `listClientTests` to disambiguate a short na
 | Block | Shows | Block entity |
 |---|---|---|
 | `test_outline` | data-driven outline, `GlueVoxelShape`, transform stack | `TickingBlockEntity` |
-| `test_spinning` | animated orbit rendering via transform stack | `TickingBlockEntity` |
-| `test_shader`  | an item's texture on a quad, cycling through every `GluePipeline` (right-click) | `TestShaderBlockEntity` (stateful) |
+| `test_spinning` | animated orbit rendering via transform stack, the orbiting items through a `GluePipeline` | `TickingBlockEntity` |
+| `test_shader`  | cycle an item through every `GluePipeline` (right-click) | `TestShaderBlockEntity` (stateful) |
 | `test_additive_sprite` | overlapping additive sprites without depth write | `TestAdditiveSpriteBlockEntity` |
 | `test_shape`   | outline and collision generated from its four models, per facing (right-click cycles) | — (no entity) |
 | `test_chair`   | Occamod's chair, placed in sixteen directions, its outline voxelized between quarter turns | `TickingBlockEntity` |

@@ -6,9 +6,10 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * What block entity renderers draw over the finished world: geometry that blends through a
- * {@link fr.lacaleche.glue.client.shader.GluePipeline}, which the game's collector does not take. A renderer adds it
- * as it submits; it is drawn, once, as the same frame fires {@link RenderEvents#WORLD_COMPOSITED}.
+ * What block entity renderers draw over the finished world, where
+ * {@link fr.lacaleche.glue.client.shader.GluePipeline#wrap()} and
+ * {@link fr.lacaleche.glue.client.shader.bloom.Bloom#capture} work. A renderer adds it as it submits; it is drawn,
+ * once, as the same frame fires {@link RenderEvents#WORLD_COMPOSITED}.
  *
  * <p>The camera's model-view is the same at both times, so a copy of the submitted pose places the geometry.</p>
  */

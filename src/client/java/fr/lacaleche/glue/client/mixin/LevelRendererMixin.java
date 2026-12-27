@@ -9,9 +9,12 @@ import fr.lacaleche.glue.compat.RenderCompat;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 import net.minecraft.client.renderer.LevelRenderer;
+import net.minecraft.client.renderer.SubmitNodeStorage;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
 import org.joml.Vector4f;
+import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
@@ -25,6 +28,10 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(value = LevelRenderer.class, priority = 1100)
 public class LevelRendererMixin {
 
+    @Shadow
+    @Final
+    private SubmitNodeStorage submitNodeStorage;
+
     /** The view is read here and not where the projection is: Iris moves the view bobbing into it in between. */
     @Inject(method = "render", at = @At("HEAD"))
     private void glue$beginLevel(GraphicsResourceAllocator resourceAllocator, boolean renderOutline,
@@ -32,6 +39,7 @@ public class LevelRendererMixin {
                                  boolean shouldRenderSky, boolean consistentDepthRequired, CallbackInfo ci) {
         RenderCompat.resetFrameCache();
         FrameMatrices.captureView(cameraState.viewRotationMatrix, cameraState.pos);
+        ShaderContext.get().beginLevel(submitNodeStorage);
     }
 
     /** The frame graph has run and the model-view the level was drawn with is still in place. */
