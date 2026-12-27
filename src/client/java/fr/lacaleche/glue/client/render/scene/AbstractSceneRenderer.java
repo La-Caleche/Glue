@@ -27,7 +27,7 @@ import java.util.function.Consumer;
 /**
  * A scene drawn into a texture of its own, seen by its own camera. {@link #renderScene} draws it with
  * {@link #drawSubmits}, with wraps of a {@link fr.lacaleche.glue.client.shader.GluePipeline}, which land in
- * {@link #sceneTarget()}, or in render passes it opens itself.
+ * {@link #scenePass()}, or in render passes it opens itself.
  *
  * <p>The depth is the game's, reversed: 1 at the near plane, 0 at the far one, and cleared to 0. A pipeline
  * keeps what is nearer with {@code GREATER_THAN_OR_EQUAL}. Render thread only, with no render pass open.</p>
@@ -44,6 +44,8 @@ public abstract class AbstractSceneRenderer {
     protected GpuBuffer projectionBuffer;
     /** What {@link #projectionBuffer} holds, or {@code null} once it holds nothing yet. */
     private Matrix4f uploadedProjection;
+    /** Set only while {@link #renderScene} and {@link #renderGrid} run. */
+    private RenderPassDescriptor scenePass;
 
     public float[] getClearColor() {
         return clearColor;
@@ -81,7 +83,7 @@ public abstract class AbstractSceneRenderer {
                 RenderSystem.getDevice().createCommandEncoder().clearColorAndDepthTextures(
                         framebuffer.getColorTexture(), clearColorValue(), framebuffer.getDepthTexture(), 0.0);
             }
-            draw(client, () -> {
+            draw(FramebufferHelper.passOver(() -> "Glue scene", framebuffer), client, () -> {
                 renderScene(client, new PoseStack());
                 renderGrid(new PoseStack());
             });
@@ -95,47 +97,49 @@ public abstract class AbstractSceneRenderer {
     }
 
     /**
-     * Runs {@link #renderScene} with the scene's projection and model-view, drawing into targets another owner
-     * keeps, such as a shared G-buffer, instead of a framebuffer of its own. Override {@link #sceneTarget()} to
-     * give them: it is read before {@code renderScene} runs. They are not cleared here. A failure is logged.
+     * Runs {@link #renderScene} with the scene's projection and model-view, drawing into {@code pass}, over targets
+     * another owner keeps, such as a shared G-buffer, instead of a framebuffer of its own. A failure is logged.
+     *
+     * @param pass carries no clear value: {@link #drawSubmits} and each wrap open it again, and would erase what the
+     *             one before drew
      */
-    public void renderRedirected(int width, int height, Minecraft client) {
+    public void renderRedirected(RenderPassDescriptor pass, int width, int height, Minecraft client) {
         try {
             uploadProjection(createProjectionMatrix(width, height));
-            draw(client, () -> renderScene(client, new PoseStack()));
+            draw(pass, client, () -> renderScene(client, new PoseStack()));
         } catch (Exception e) {
             Glue.LOGGER.error("Error rendering redirected scene", e);
         }
     }
 
-    /** Runs {@code scene} with the scene's matrices and light, its wraps drawing into {@link #sceneTarget()}. */
-    private void draw(Minecraft client, Runnable scene) {
+    /** Runs {@code scene} with the scene's matrices and light, its submits and wraps landing in {@code pass}. */
+    private void draw(RenderPassDescriptor pass, Minecraft client, Runnable scene) {
         PoseStack matrices = buildModelViewMatrix(buildViewMatrix(), getScale());
         RenderSystem.backupProjectionMatrix();
         RenderSystem.setProjectionMatrix(projectionBuffer.slice(), ProjectionType.PERSPECTIVE);
         RenderSystem.getModelViewStack().pushMatrix().mul(matrices.last().pose());
         client.gameRenderer.lighting().setupFor(Lighting.Entry.LEVEL);
+        scenePass = pass;
         try {
-            ShaderContext.get().drawInto(sceneTarget(), scene);
+            ShaderContext.get().drawInto(pass, scene);
         } finally {
+            scenePass = null;
             RenderSystem.getModelViewStack().popMatrix();
             RenderSystem.restoreProjectionMatrix();
         }
     }
 
     /**
-     * Where {@link #drawSubmits} and the scene's wraps draw: its framebuffer, unless overridden. It must carry
-     * no clear value, since each of them opens a pass on it again and would erase the one before.
+     * Where {@link #drawSubmits} and the scene's wraps draw: over {@link #framebuffer}, or the pass given to
+     * {@link #renderRedirected}. For {@link #renderScene} and {@link #renderGrid}, and {@code null} outside them.
      */
-    protected RenderPassDescriptor sceneTarget() {
-        if (framebuffer == null)
-            throw new IllegalStateException("A redirected scene has no framebuffer: override sceneTarget()");
-        return FramebufferHelper.passOver(() -> "Glue scene", framebuffer);
+    protected final RenderPassDescriptor scenePass() {
+        return scenePass;
     }
 
     /**
-     * Draws what {@code submits} submits, in one pass into {@link #sceneTarget()}: opaque geometry first, then
-     * what blends, as in the world. For {@link #renderScene}, which may call it several times.
+     * Draws what {@code submits} submits, in one pass into {@link #scenePass()}: opaque geometry first, then
+     * what blends, as in the world. For {@link #renderScene} and {@link #renderGrid}, which may call it several times.
      *
      * @throws IllegalStateException while the level is drawn, {@code RenderEvents.WORLD_COMPOSITED} included:
      *                               it borrows the game's feature renderer, which prepares one frame at a time
@@ -146,7 +150,7 @@ public abstract class AbstractSceneRenderer {
         try (FeatureRenderDispatcher.PreparedFrame frame = prepare(storage)) {
             if (frame.isEmpty()) return;
 
-            try (RenderPass pass = RenderSystem.getDevice().createCommandEncoder().createRenderPass(sceneTarget())) {
+            try (RenderPass pass = RenderSystem.getDevice().createCommandEncoder().createRenderPass(scenePass)) {
                 RenderSystem.bindDefaultUniforms(pass);
                 FeatureRenderDispatcher.renderAllFeatures(pass, frame);
             }

@@ -99,19 +99,17 @@ public final class GraphicsOptionsPage<S> {
         }
 
         public Builder<S> slider(String key, int min, int max, int step, IntFunction<Component> label,
-                                 Function<S, Integer> get, BiFunction<S, Integer, S> with, OptionImpact impact) {
-            return row(new OptionRow.Slider<>(key, min, max, step, label, get, with, impact, false));
+                                 Function<S, Integer> get, BiFunction<S, Integer, S> with) {
+            return row(new OptionRow.Slider<>(key, min, max, step, label, get, with, false));
         }
 
-        public Builder<S> toggle(String key, Function<S, Boolean> get, BiFunction<S, Boolean, S> with,
-                                 OptionImpact impact) {
-            return row(new OptionRow.Toggle<>(key, get, with, impact, false));
+        public Builder<S> toggle(String key, Function<S, Boolean> get, BiFunction<S, Boolean, S> with) {
+            return row(new OptionRow.Toggle<>(key, get, with, false));
         }
 
         public <E extends Enum<E>> Builder<S> choice(String key, Class<E> type, Function<E, Component> label,
-                                                     Function<S, E> get, BiFunction<S, E, S> with,
-                                                     OptionImpact impact) {
-            return row(new OptionRow.Choice<>(key, type, label, get, with, impact, false));
+                                                     Function<S, E> get, BiFunction<S, E, S> with) {
+            return row(new OptionRow.Choice<>(key, type, label, get, with, false));
         }
 
         public Builder<S> level(String key, Function<S, Component> label, BiFunction<S, Boolean, S> cycle) {

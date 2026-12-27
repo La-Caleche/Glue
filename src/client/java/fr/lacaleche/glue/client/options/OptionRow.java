@@ -20,8 +20,6 @@ public sealed interface OptionRow<S> permits OptionRow.Slider, OptionRow.Toggle,
     /** The translation key of the row's name. */
     String key();
 
-    OptionImpact impact();
-
     /** Whether the options screen may set this row beside the next half row, two to a line. */
     boolean half();
 
@@ -33,7 +31,7 @@ public sealed interface OptionRow<S> permits OptionRow.Slider, OptionRow.Toggle,
      * {@code max - min} is a multiple of {@code step}.
      */
     record Slider<S>(String key, int min, int max, int step, IntFunction<Component> label,
-                     Function<S, Integer> get, BiFunction<S, Integer, S> with, OptionImpact impact, boolean half)
+                     Function<S, Integer> get, BiFunction<S, Integer, S> with, boolean half)
             implements OptionRow<S> {
 
         public Slider {
@@ -61,17 +59,17 @@ public sealed interface OptionRow<S> permits OptionRow.Slider, OptionRow.Toggle,
 
         @Override
         public Slider<S> asHalf() {
-            return new Slider<>(key, min, max, step, label, get, with, impact, true);
+            return new Slider<>(key, min, max, step, label, get, with, true);
         }
     }
 
     /** On or off. */
-    record Toggle<S>(String key, Function<S, Boolean> get, BiFunction<S, Boolean, S> with, OptionImpact impact,
+    record Toggle<S>(String key, Function<S, Boolean> get, BiFunction<S, Boolean, S> with,
                      boolean half) implements OptionRow<S> {
 
         @Override
         public Toggle<S> asHalf() {
-            return new Toggle<>(key, get, with, impact, true);
+            return new Toggle<>(key, get, with, true);
         }
     }
 
@@ -80,12 +78,12 @@ public sealed interface OptionRow<S> permits OptionRow.Slider, OptionRow.Toggle,
      * row shows for a constant.
      */
     record Choice<S, E extends Enum<E>>(String key, Class<E> type, Function<E, Component> label,
-                                        Function<S, E> get, BiFunction<S, E, S> with, OptionImpact impact,
+                                        Function<S, E> get, BiFunction<S, E, S> with,
                                         boolean half) implements OptionRow<S> {
 
         @Override
         public Choice<S, E> asHalf() {
-            return new Choice<>(key, type, label, get, with, impact, true);
+            return new Choice<>(key, type, label, get, with, true);
         }
     }
 
@@ -95,11 +93,6 @@ public sealed interface OptionRow<S> permits OptionRow.Slider, OptionRow.Toggle,
      * no value of its own and always takes a whole line.
      */
     record Level<S>(String key, Function<S, Component> label, BiFunction<S, Boolean, S> cycle) implements OptionRow<S> {
-
-        @Override
-        public OptionImpact impact() {
-            return OptionImpact.VARIES;
-        }
 
         @Override
         public boolean half() {

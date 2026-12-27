@@ -36,8 +36,8 @@ class GraphicsOptionsPageTest {
                 .level("test.options.preset", settings -> Component.literal("x"), (settings, back) -> settings)
                 .section(Component.literal("Particles"))
                 .slider("test.options.budget", 0, 16, 4, value -> Component.literal(""), Settings::budget,
-                        Settings::withBudget, OptionImpact.HIGH)
-                .toggle("test.options.glow", Settings::glow, Settings::withGlow, OptionImpact.LOW)
+                        Settings::withBudget)
+                .toggle("test.options.glow", Settings::glow, Settings::withGlow)
                 .build();
 
         assertEquals(2, page.sections().size());
@@ -51,8 +51,8 @@ class GraphicsOptionsPageTest {
     void halfMarksOnlyTheRowBeforeIt() {
         GraphicsOptionsPage<Settings> page = builder(new AtomicReference<>(new Settings(8, false)))
                 .section()
-                .toggle("a", Settings::glow, Settings::withGlow, OptionImpact.LOW).half()
-                .toggle("b", Settings::glow, Settings::withGlow, OptionImpact.LOW)
+                .toggle("a", Settings::glow, Settings::withGlow).half()
+                .toggle("b", Settings::glow, Settings::withGlow)
                 .build();
 
         List<OptionRow<Settings>> rows = page.sections().getFirst().rows();
@@ -63,7 +63,7 @@ class GraphicsOptionsPageTest {
     @Test
     void keysHangUnderThePrefix() {
         GraphicsOptionsPage<Settings> page = builder(new AtomicReference<>(new Settings(8, false)))
-                .section().toggle("a", Settings::glow, Settings::withGlow, OptionImpact.LOW).build();
+                .section().toggle("a", Settings::glow, Settings::withGlow).build();
 
         assertEquals("test.options.title", page.key("title"));
         assertEquals("test.options.button.tooltip", page.key("button.tooltip"));
@@ -73,7 +73,7 @@ class GraphicsOptionsPageTest {
     void savedAndApplyGoThroughTheModsValue() {
         AtomicReference<Settings> saved = new AtomicReference<>(new Settings(8, false));
         GraphicsOptionsPage<Settings> page = builder(saved)
-                .section().toggle("a", Settings::glow, Settings::withGlow, OptionImpact.LOW).build();
+                .section().toggle("a", Settings::glow, Settings::withGlow).build();
         OptionRow.Toggle<Settings> glow = (OptionRow.Toggle<Settings>) page.sections().getFirst().rows().getFirst();
 
         page.apply(glow.with().apply(page.saved(), true));
@@ -85,7 +85,7 @@ class GraphicsOptionsPageTest {
     void sectionsWithoutRowsAreLeftOut() {
         GraphicsOptionsPage<Settings> page = builder(new AtomicReference<>(new Settings(8, false)))
                 .section(Component.literal("Empty"))
-                .section().toggle("a", Settings::glow, Settings::withGlow, OptionImpact.LOW)
+                .section().toggle("a", Settings::glow, Settings::withGlow)
                 .build();
 
         assertEquals(1, page.sections().size());
@@ -96,7 +96,7 @@ class GraphicsOptionsPageTest {
     void misuseIsRefused() {
         AtomicReference<Settings> saved = new AtomicReference<>(new Settings(8, false));
         assertThrows(IllegalStateException.class,
-                () -> builder(saved).toggle("a", Settings::glow, Settings::withGlow, OptionImpact.LOW));
+                () -> builder(saved).toggle("a", Settings::glow, Settings::withGlow));
         assertThrows(IllegalStateException.class, () -> builder(saved).section().half());
         assertThrows(IllegalStateException.class, () -> builder(saved).section().build());
         assertThrows(IllegalStateException.class, () -> builder(saved).section()
@@ -106,15 +106,15 @@ class GraphicsOptionsPageTest {
     @Test
     void aSliderRangeIsAWholeNumberOfSteps() {
         assertThrows(IllegalArgumentException.class, () -> new OptionRow.Slider<Settings>("s", 0, 10, 4,
-                value -> Component.literal(""), Settings::budget, Settings::withBudget, OptionImpact.LOW, false));
+                value -> Component.literal(""), Settings::budget, Settings::withBudget, false));
         assertThrows(IllegalArgumentException.class, () -> new OptionRow.Slider<Settings>("s", 8, 8, 1,
-                value -> Component.literal(""), Settings::budget, Settings::withBudget, OptionImpact.LOW, false));
+                value -> Component.literal(""), Settings::budget, Settings::withBudget, false));
     }
 
     @Test
     void aSliderPositionCountsStepsFromItsMinimum() {
         OptionRow.Slider<Settings> slider = new OptionRow.Slider<>("s", 64, 1024, 64,
-                value -> Component.literal(""), Settings::budget, Settings::withBudget, OptionImpact.LOW, false);
+                value -> Component.literal(""), Settings::budget, Settings::withBudget, false);
 
         assertEquals(15, slider.positions());
         assertEquals(64, slider.valueAt(0));

@@ -2,7 +2,6 @@ package fr.lacaleche.glue.testmod.ui;
 
 import fr.lacaleche.glue.client.options.GraphicsOptions;
 import fr.lacaleche.glue.client.options.GraphicsOptionsPage;
-import fr.lacaleche.glue.client.options.OptionImpact;
 import net.minecraft.network.chat.Component;
 
 import java.util.Arrays;
@@ -29,10 +28,10 @@ public final class ShowcaseGraphicsOptions {
                 .section(Component.translatable("glue-test.options.group.sparks"))
                 .slider("glue-test.options.sparks", 64, 1024, 64,
                         sparks -> Component.translatable("glue-test.options.sparks.value", sparks),
-                        Settings::sparks, Settings::withSparks, OptionImpact.HIGH)
-                .toggle("glue-test.options.trails", Settings::trails, Settings::withTrails, OptionImpact.MEDIUM).half()
-                .choice("glue-test.options.shape", Shape.class, Shape::label, Settings::shape, Settings::withShape,
-                        OptionImpact.LOW).half()
+                        Settings::sparks, Settings::withSparks)
+                .toggle("glue-test.options.trails", Settings::trails, Settings::withTrails).half()
+                .choice("glue-test.options.shape", Shape.class, Shape::label,
+                        Settings::shape, Settings::withShape).half()
                 .build());
     }
 
