@@ -11,6 +11,9 @@ accessible class net/minecraft/client/renderer/rendertype/RenderSetup$TextureBin
 accessible field com/mojang/blaze3d/vertex/BufferBuilder vertexPointer J
 accessible field com/mojang/blaze3d/vertex/BufferBuilder format Lcom/mojang/renderpearl/api/vertex/VertexFormat;
 
+# The elements a vertex cannot be left without, for PipelineCollector
+accessible field com/mojang/blaze3d/vertex/BufferBuilder elementNames [Ljava/lang/String;
+
 # The framebuffer the game draws a target through, for raw GL passes: FramebufferHelper.getFramebufferId
 accessible field com/mojang/renderpearl/frontend/FrontendGpuDevice backend Lcom/mojang/renderpearl/backend/api/GpuDeviceBackend;
 accessible class com/mojang/renderpearl/backend/opengl/GlDevice

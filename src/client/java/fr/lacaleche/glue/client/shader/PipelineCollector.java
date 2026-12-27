@@ -1,7 +1,11 @@
 package fr.lacaleche.glue.client.shader;
 
+import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.QuadInstance;
+import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+import com.mojang.renderpearl.api.vertex.VertexFormat;
+import fr.lacaleche.glue.compat.RenderCompat;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 import net.fabricmc.fabric.api.client.renderer.v1.Renderer;
@@ -151,9 +155,8 @@ final class PipelineCollector implements SubmitNodeCollector {
     public void submitCustomGeometry(PoseStack poseStack, RenderType renderType, CustomGeometryRenderer geometry) {
         if (isLeftOut(renderType)) return;
 
-        RenderType shaded = shaded(renderType);
-        if (shaded == null) ordered.submitCustomGeometry(poseStack, renderType, geometry);
-        else draw(poseStack, shaded, geometry);
+        if (lacksAnElement(renderType)) ordered.submitCustomGeometry(poseStack, renderType, geometry);
+        else submitWhole(poseStack, renderType, geometry);
     }
 
     @Override
@@ -243,12 +246,43 @@ final class PipelineCollector implements SubmitNodeCollector {
         return type.isOutline() || type.pipeline() == RenderPipelines.GLINT;
     }
 
+    /** Whether geometry written for {@code type} may leave out what a vertex of the pipeline holds. */
+    private boolean lacksAnElement(RenderType type) {
+        RenderPipeline drawn = pipeline.getPipeline();
+        if (type.pipeline() == drawn) return false;
+
+        // While the level is drawn under a shader pack, Iris adds a normal to the block format the game writes in, and
+        // the geometry may have none to give.
+        VertexFormat written = RenderCompat.withDeclaredVertexFormats(type::format);
+        VertexFormat needed = held == null
+                ? drawn.getVertexFormatBinding(0)
+                : RenderCompat.withDeclaredVertexFormats(() -> drawn.getVertexFormatBinding(0));
+        return lacksAnElement(written, needed);
+    }
+
+    /** Of the elements {@link BufferBuilder} throws without. It does not look for one of a mod's own. */
+    static boolean lacksAnElement(VertexFormat written, VertexFormat needed) {
+        for (String element : BufferBuilder.elementNames)
+            if (needed.contains(element) && !written.contains(element)) return true;
+        return false;
+    }
+
     /** The pipeline's type for {@code type}, null for one without a texture. */
     private @Nullable RenderType shaded(RenderType type) {
         if (pipeline.binder(type) != null)
             throw new IllegalArgumentException(type + " has a binder, which only GluePipeline.wrap() calls: draw it"
                     + " through wrap() while RenderEvents.WORLD_COMPOSITED fires");
         return pipeline.shaded(type);
+    }
+
+    /**
+     * Submits geometry known to write what a vertex of the pipeline holds, whatever the format of {@code type}. Quads
+     * do, but for the {@code UV3} and {@code LineWidth} of a format that has them.
+     */
+    private void submitWhole(PoseStack poseStack, RenderType type, CustomGeometryRenderer geometry) {
+        RenderType shaded = shaded(type);
+        if (shaded == null) ordered.submitCustomGeometry(poseStack, type, geometry);
+        else draw(poseStack, shaded, geometry);
     }
 
     private void draw(PoseStack poseStack, RenderType shaded, CustomGeometryRenderer geometry) {
@@ -266,9 +300,9 @@ final class PipelineCollector implements SubmitNodeCollector {
                              int overlayCoords) {
         Set<RenderType> types = new LinkedHashSet<>();
         for (BakedQuad quad : quads) types.add(typeOf.apply(quad));
-        types.remove(null);
+        types.removeIf(type -> type == null || isLeftOut(type));
         for (RenderType type : types) {
-            submitCustomGeometry(poseStack, type, (pose, buffer) -> {
+            submitWhole(poseStack, type, (pose, buffer) -> {
                 QuadInstance instance = new QuadInstance();
                 instance.setLightCoords(lightCoords);
                 instance.setOverlayCoords(overlayCoords);
@@ -293,9 +327,9 @@ final class PipelineCollector implements SubmitNodeCollector {
                                int overlayCoords) {
         Set<RenderType> types = new LinkedHashSet<>();
         quads.accept(Renderer.get().quadEmitter(quad -> types.add(typeOf.apply(quad))));
-        types.remove(null);
+        types.removeIf(type -> type == null || isLeftOut(type));
         for (RenderType type : types) {
-            submitCustomGeometry(poseStack, type, (pose, buffer) ->
+            submitWhole(poseStack, type, (pose, buffer) ->
                     quads.accept(Renderer.get().quadEmitter(quad -> {
                         if (typeOf.apply(quad) != type) return;
 

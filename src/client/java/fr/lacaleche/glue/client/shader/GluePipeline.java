@@ -422,13 +422,15 @@ public class GluePipeline {
      * pipeline blends under improved transparency: the item keeps its own look, where the game would throw.
      *
      * <p>What this pipeline cannot draw goes to {@code collector} as it came: text, name tags, leashes, flames,
-     * shadows, particles, moving blocks, the cracks of a block, and any type without a texture. The enchantment glint
-     * and the glowing outline are left out. Wrapping a collector that is already wrapped replaces its pipeline: the
-     * geometry is drawn once, through this one.
+     * shadows, particles, moving blocks, the cracks of a block, any type without a texture, and custom geometry whose
+     * type lacks an element of the game's that this pipeline's vertex format has, as a map in an item frame through an
+     * entity pipeline. In the hand under a shader pack, the block format has a normal too: there a map and a beacon's
+     * beam keep their look through a block pipeline. The enchantment glint and the glowing outline are left out.
+     * Wrapping a collector that is already wrapped replaces its pipeline: the geometry is drawn once, through this one.
      *
-     * <p>Custom geometry must write every element of this pipeline's vertex format, as through {@link #wrap()}. Its
-     * drawing throws an {@link IllegalStateException} when one of the game's is missing, but not when one of the mod's
-     * own is. In the game, an end portal's writes its position alone, and a map's lacks what the entity format asks.
+     * <p>Items, models and blocks write neither {@code UV3} nor {@code LineWidth}: the game throws when this pipeline's
+     * format has one. An element of the mod's own is not looked for, and vanilla geometry does not write it: see
+     * {@link CustomVertexElements}.
      *
      * <p>Wrap in each {@code submit}, without keeping the result: a pack or an option may change what it does.
      *

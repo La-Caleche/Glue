@@ -1,7 +1,11 @@
 package fr.lacaleche.glue.client.shader;
 
+import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import com.mojang.renderpearl.api.GpuFormat;
+import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
+import com.mojang.renderpearl.api.vertex.VertexFormat;
 import fr.lacaleche.glue.client.shader.PipelineCollector.Conditions;
 import net.minecraft.client.model.Model;
 import net.minecraft.client.model.geom.ModelPart;
@@ -29,10 +33,12 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.function.Consumer;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -49,6 +55,12 @@ class PipelineCollectorTest {
 
     private static final GluePipeline OPAQUE = pipeline("collector_opaque").noBlend().build();
     private static final GluePipeline BLENDING = pipeline("collector_blending").build();
+    private static final GluePipeline BLOCK = GluePipeline.block(id("collector_block"), id("block"), id("block"));
+    private static final GluePipeline PARTICLE =
+            GluePipeline.particle(id("collector_particle"), id("particle"), id("particle"));
+    private static final GluePipeline OWN_ELEMENT = pipeline("collector_own_element")
+            .vertexFormat(positionAnd("Age"), PrimitiveTopology.QUADS)
+            .build();
 
     private final PoseStack pose = new PoseStack();
     private final List<Call> calls = new ArrayList<>();
@@ -170,6 +182,66 @@ class PipelineCollectorTest {
         assertUnchanged(out -> out.submitBlockModel(pose, untextured, List.of(), NO_TINT, 15, 0, 9));
     }
 
+    /**
+     * A map in an item frame, an end portal: their geometry does not write what an entity's vertex holds. A beacon's
+     * beam does, but its type does not say so, and it keeps its look too.
+     */
+    @Test
+    void customGeometryWhoseTypeLacksAnElementReachesTheCollectorAsItCame() {
+        for (RenderType type : List.of(RenderTypes.text(TEXTURE), RenderTypes.endPortal(),
+                RenderTypes.beaconBeam(TEXTURE, false)))
+            assertUnchanged(OPAQUE, out -> out.submitCustomGeometry(pose, type, GEOMETRY));
+        for (GluePipeline pipeline : List.of(BLOCK, PARTICLE))
+            assertUnchanged(pipeline, out -> out.submitCustomGeometry(pose, RenderTypes.endPortal(), GEOMETRY));
+    }
+
+    @Test
+    void aMapIsDrawnThroughThePipelinesItWritesEveryElementOf() {
+        for (GluePipeline pipeline : List.of(BLOCK, PARTICLE)) {
+            wrap(level, pipeline, pack()).submitCustomGeometry(pose, RenderTypes.text(TEXTURE), GEOMETRY);
+
+            assertEquals(List.of(pipeline.renderType(TEXTURE)), drainHeld());
+        }
+    }
+
+    /** One element of the game's is enough, whichever it is. */
+    @Test
+    void everyElementOfTheGamesIsAskedFor() {
+        RenderType type = pipeline("collector_position_only").vertexFormat(positionAnd(null), PrimitiveTopology.QUADS)
+                .build().renderType(TEXTURE);
+        for (String element : List.of("Color", "UV0", "UV1", "UV2", "UV3", "Normal", "LineWidth")) {
+            GluePipeline pipeline = pipeline("collector_with_" + element.toLowerCase(Locale.ROOT))
+                    .vertexFormat(positionAnd(element), PrimitiveTopology.QUADS)
+                    .build();
+            assertUnchanged(pipeline, out -> out.submitCustomGeometry(pose, type, GEOMETRY));
+        }
+    }
+
+    /** Iris does this to the format the game writes in, and a map's geometry has no normal to give. */
+    @Test
+    void aFormatAPackAddsANormalToAsksForMoreThanTheTypeDeclares() {
+        VertexFormat lengthened = VertexFormat.builder(0)
+                .addAttribute("Position", GpuFormat.RGB32_FLOAT)
+                .addAttribute("Color", GpuFormat.RGBA8_UNORM)
+                .addAttribute("UV0", GpuFormat.RG32_FLOAT)
+                .addAttribute("UV2", GpuFormat.RG16_SINT)
+                .addAttribute("Normal", GpuFormat.RGBA8_SNORM)
+                .addAttribute("mc_Entity", GpuFormat.RG16_SINT)
+                .build();
+
+        assertFalse(PipelineCollector.lacksAnElement(DefaultVertexFormat.BLOCK, DefaultVertexFormat.BLOCK));
+        assertTrue(PipelineCollector.lacksAnElement(DefaultVertexFormat.BLOCK, lengthened));
+        assertFalse(PipelineCollector.lacksAnElement(DefaultVertexFormat.ENTITY, lengthened));
+    }
+
+    /** The game does not ask for it, and no type of the game's has it. */
+    @Test
+    void anElementOfTheModsOwnIsNotAskedFor() {
+        wrap(level, OWN_ELEMENT, pack()).submitCustomGeometry(pose, TEXTURED, GEOMETRY);
+
+        assertEquals(List.of(OWN_ELEMENT.renderType(TEXTURE)), drainHeld());
+    }
+
     @Test
     void theGlintAndTheOutlineAreLeftOut() {
         for (Conditions conditions : List.of(plain(), pack())) {
@@ -241,6 +313,10 @@ class PipelineCollectorTest {
     }
 
     private void assertUnchanged(Consumer<OrderedSubmitNodeCollector> submission) {
+        assertUnchanged(OPAQUE, submission);
+    }
+
+    private void assertUnchanged(GluePipeline pipeline, Consumer<OrderedSubmitNodeCollector> submission) {
         calls.clear();
         submission.accept(level);
         submission.accept(level.order(2));
@@ -248,7 +324,7 @@ class PipelineCollectorTest {
 
         for (Conditions conditions : List.of(plain(), pack())) {
             calls.clear();
-            SubmitNodeCollector wrapped = wrap(level, OPAQUE, conditions);
+            SubmitNodeCollector wrapped = wrap(level, pipeline, conditions);
             submission.accept(wrapped);
             submission.accept(wrapped.order(2));
 
@@ -323,8 +399,18 @@ class PipelineCollectorTest {
     }
 
     private static GluePipeline.Builder pipeline(String name) {
-        Identifier id = Identifier.fromNamespaceAndPath("glue-unit", name);
-        return GluePipeline.builder(id, id, id);
+        return GluePipeline.builder(id(name), id(name), id(name));
+    }
+
+    /** @param element one more, whose values do not matter here; null for none */
+    private static VertexFormat positionAnd(@Nullable String element) {
+        VertexFormat.Builder format = VertexFormat.builder(0).addAttribute("Position", GpuFormat.RGB32_FLOAT);
+        if (element != null) format.addAttribute(element, GpuFormat.R32_FLOAT);
+        return format.build();
+    }
+
+    private static Identifier id(String path) {
+        return Identifier.fromNamespaceAndPath("glue-unit", path);
     }
 
     /** Quads of no face in particular. */

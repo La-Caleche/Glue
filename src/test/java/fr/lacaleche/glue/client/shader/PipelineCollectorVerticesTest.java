@@ -129,8 +129,17 @@ class PipelineCollectorVerticesTest {
     @ParameterizedTest
     @EnumSource(Route.class)
     void theQuadsOfALayerWithoutATypeAreLeftOutAsFabricDoes(Route route) {
-        assertWrittenAsTheGameDoes(route, blockModelByLayer(
-                layer -> layer == ChunkSectionLayer.SOLID ? null : typeOfLayer(layer), mesh()));
+        assertWrittenAsTheGameDoes(route, blockModelByLayer(typesBut(ChunkSectionLayer.SOLID, null), mesh()));
+    }
+
+    /** Their format has neither overlay nor normal, which an entity's has; a quad writes both all the same. */
+    @ParameterizedTest
+    @EnumSource(Route.class)
+    void aBlockOfTheTerrainsTypesIsDrawnThroughAnEntityPipeline(Route route) {
+        for (Mesh mesh : new Mesh[]{null, mesh()})
+            assertWrittenAsTheGameDoes(route, blockModelByLayer(layer -> RenderTypes.cutoutMovingBlock(), mesh));
+        assertWrittenAsTheGameDoes(route, (pose, collector) -> collector.submitBlockModel(pose,
+                RenderTypes.cutoutMovingBlock(), List.of(part()), TINTS, LIGHT, OVERLAY, NO_OUTLINE));
     }
 
     @ParameterizedTest
@@ -147,6 +156,11 @@ class PipelineCollectorVerticesTest {
             assertWritten(item(FoilType.NONE, NO_OUTLINE), route, item(foil, glowing));
         assertWritten(models(NO_OUTLINE), route, models(glowing));
         assertWritten(blockModel(NO_OUTLINE), route, blockModel(glowing));
+
+        Scene withoutTheLayer = blockModelByLayer(typesBut(ChunkSectionLayer.SOLID, null), mesh());
+        for (RenderType leftOut : List.of(RenderTypes.patternedShieldGlint(), RenderTypes.outline(PIPELINE_ID)))
+            assertWritten(withoutTheLayer, route,
+                    blockModelByLayer(typesBut(ChunkSectionLayer.SOLID, leftOut), mesh()));
     }
 
     private static Scene item(FoilType foil, int outline) {
@@ -188,6 +202,11 @@ class PipelineCollectorVerticesTest {
 
     private static RenderType typeOfLayer(ChunkSectionLayer layer) {
         return layer.translucent() ? Sheets.translucentItemSheet() : Sheets.cutoutBlockItemSheet();
+    }
+
+    private static Function<ChunkSectionLayer, @Nullable RenderType> typesBut(ChunkSectionLayer layer,
+                                                                              @Nullable RenderType type) {
+        return asked -> asked == layer ? type : typeOfLayer(asked);
     }
 
     private static BlockStateModelPart part() {
