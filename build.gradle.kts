@@ -1,15 +1,12 @@
-import net.fabricmc.loom.api.LoomGradleExtensionAPI
-import net.fabricmc.loom.task.RemapJarTask
-
 plugins {
-    id("fabric-loom")
+    id("net.fabricmc.fabric-loom")
     id("fr.lacaleche.caldle")
 }
 
 // Everything identical across the library and its development modules lives here; build files
 // declare only what is genuinely project-specific (extra dependencies, access wideners, run configs).
 allprojects {
-    apply(plugin = "fabric-loom")
+    apply(plugin = "net.fabricmc.fabric-loom")
     apply(plugin = "fr.lacaleche.caldle")
 
     repositories {
@@ -17,13 +14,11 @@ allprojects {
     }
 
     val libs = rootProject.extensions.getByType<VersionCatalogsExtension>().named("libs")
-    val loom = extensions.getByType<LoomGradleExtensionAPI>()
 
     dependencies {
         "minecraft"(libs.findLibrary("minecraft").get())
-        "mappings"(loom.officialMojangMappings())
-        "modImplementation"(libs.findLibrary("fabric-loader").get())
-        "modImplementation"(libs.findLibrary("fabric-api").get())
+        "implementation"(libs.findLibrary("fabric-loader").get())
+        "implementation"(libs.findLibrary("fabric-api").get())
         "testImplementation"(libs.findLibrary("junit-jupiter").get())
         "testRuntimeOnly"(libs.findLibrary("junit-platform-launcher").get())
     }
@@ -39,7 +34,7 @@ allprojects {
         }
     }
 
-    tasks.withType<RemapJarTask>().configureEach {
+    tasks.named<Jar>("jar").configure {
         archiveBaseName.set(project.name)
         destinationDirectory.set(rootDir.resolve("build").resolve("libs"))
     }
@@ -69,7 +64,7 @@ val client = sourceSets.getByName("client")
 
 dependencies {
     "clientCompileOnly"(libs.iris)
-    "modClientCompileOnly"(libs.sodium)
+    "clientCompileOnly"(libs.sodium)
 
     // Native OS file dialogs. Declared on main so the published POM, the jar's single dependency
     // list, carries them. Minecraft ships LWJGL without NFD, so the player jar nests the binding and
@@ -93,6 +88,6 @@ sourceSets.test {
 // The published artifacts: the library and the client test helpers.
 tasks.register("libraryJars") {
     group = "build"
-    description = "Builds the remapped jar of every published project into build/libs/"
-    dependsOn(":remapJar", ":glue-gametest:remapJar")
+    description = "Builds the jar of every published project into build/libs/"
+    dependsOn(":jar", ":glue-gametest:jar")
 }

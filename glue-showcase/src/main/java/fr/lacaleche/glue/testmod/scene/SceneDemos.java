@@ -35,8 +35,8 @@ public final class SceneDemos {
     private static <S extends Screen> S open(Function<Screen, S> factory) {
         Minecraft client = Minecraft.getInstance();
         if (client.level == null || client.player == null) throw new IllegalStateException("Join a world to open a scene preview");
-        S screen = factory.apply(client.screen);
-        client.setScreen(screen);
+        S screen = factory.apply(client.gui.screen());
+        client.gui.setScreen(screen);
         return screen;
     }
 }

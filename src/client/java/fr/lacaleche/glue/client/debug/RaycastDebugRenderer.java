@@ -5,8 +5,8 @@ import fr.lacaleche.glue.block.GeometryRaycast;
 import fr.lacaleche.glue.client.debug.internal.RaycastProbe;
 import fr.lacaleche.glue.math.Color;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.BlockHitResult;
@@ -28,7 +28,7 @@ import static fr.lacaleche.glue.client.debug.GlueDebugRenderer.ElementType.MARKE
 public class RaycastDebugRenderer extends GlueDebugRenderer {
 
     @Override
-    public void render(PoseStack matrices, MultiBufferSource vertexConsumers, double cameraX, double cameraY,
+    public void render(PoseStack matrices, SubmitNodeCollector collector, double cameraX, double cameraY,
                        double cameraZ) {
         if (!this.enabled)
             return;
@@ -44,11 +44,11 @@ public class RaycastDebugRenderer extends GlueDebugRenderer {
             this.addDebugElement(trace.result().getBlockPos(),
                     builder -> builder.type(MARKER).color(255, 100, 100).message("Hit result").duration(25));
 
-        super.renderElements(matrices, vertexConsumers, cameraX, cameraY, cameraZ);
+        super.renderElements(matrices, collector, cameraX, cameraY, cameraZ);
     }
 
     @Override
-    public void renderHud(GuiGraphics context) {
+    public void renderHud(GuiGraphicsExtractor context) {
         if (!this.enabled)
             return;
         RaycastProbe probe = RaycastProbe.probe();

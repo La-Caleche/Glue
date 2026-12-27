@@ -1,18 +1,17 @@
 plugins {
-    id("fabric-loom")
+    id("net.fabricmc.fabric-loom")
     id("fr.lacaleche.caldle")
 }
 
 dependencies {
-    implementation(project(path = ":", configuration = "namedElements"))
+    // The whole jar: by default Gradle compiles against the classes of Glue's `main` alone, without the client's.
+    implementation(project(":")) {
+        attributes {
+            attribute(LibraryElements.LIBRARY_ELEMENTS_ATTRIBUTE, objects.named(LibraryElements.JAR))
+        }
+    }
 
     compileOnly(libs.iris)
-
-    implementation(libs.lwjgl.nfd)
-    val nfdVersion = libs.versions.lwjgl.nfd.get()
-    listOf("windows", "linux", "macos", "macos-arm64").forEach { platform ->
-        runtimeOnly("org.lwjgl:lwjgl-nfd:$nfdVersion:natives-$platform")
-    }
 }
 
 loom {
@@ -21,14 +20,14 @@ loom {
             client()
             configName = "Glue Showcase"
             ideConfigGenerated(true)
-            runDir("../../.run/client")
+            runDir("../../.run/client-26.3")
         }
 
         named("server") {
             server()
             configName = "Glue Showcase Server"
             ideConfigGenerated(true)
-            runDir("../../.run/server")
+            runDir("../../.run/server-26.3")
         }
     }
 }
@@ -54,8 +53,8 @@ sourceSets.named("gametest") {
 }
 
 dependencies {
-    "gametestImplementation"(project(path = ":glue-gametest", configuration = "namedElements"))
-    "gametestAnnotationProcessor"(project(path = ":glue-gametest", configuration = "namedElements"))
+    "gametestImplementation"(project(":glue-gametest"))
+    "gametestAnnotationProcessor"(project(":glue-gametest"))
 }
 
 apply(from = rootProject.file("gradle/render-profiles.gradle.kts"))

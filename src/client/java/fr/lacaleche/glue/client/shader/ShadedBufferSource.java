@@ -1,223 +1,104 @@
 package fr.lacaleche.glue.client.shader;
 
-import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.vertex.ByteBufferBuilder;
 import com.mojang.blaze3d.vertex.VertexConsumer;
-import fr.lacaleche.glue.client.mixin.shader.pipeline.CompositeRenderTypeAccessor;
-import fr.lacaleche.glue.client.mixin.shader.pipeline.CompositeStateAccessor;
-import fr.lacaleche.glue.client.mixin.shader.pipeline.TextureStateShardAccessor;
-import fr.lacaleche.glue.client.shader.internal.CaptureClass;
+import com.mojang.blaze3d.vertex.VertexSorting;
+import com.mojang.renderpearl.api.commands.RenderPass;
+import com.mojang.renderpearl.api.commands.RenderPassDescriptor;
+import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
 import fr.lacaleche.glue.client.shader.internal.NoopVertexConsumer;
-import fr.lacaleche.glue.client.utils.FramebufferHelper;
 import fr.lacaleche.glue.compat.RenderCompat;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderStateShard;
-import net.minecraft.client.renderer.RenderType;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.client.renderer.StagedVertexBuffer;
+import net.minecraft.client.renderer.rendertype.PreparedRenderType;
+import net.minecraft.client.renderer.rendertype.RenderSetup;
+import net.minecraft.client.renderer.rendertype.RenderType;
+import org.jetbrains.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import java.util.LinkedHashMap;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
-import java.util.Optional;
-import java.util.SequencedMap;
+import java.util.Set;
 
 /**
- * A per-call {@link MultiBufferSource} that re-routes vertex data through a
- * {@link GluePipeline} and, when necessary, captures the result to an FBO
- * for blend-correct compositing.
+ * Draws geometry through a {@link GluePipeline}, in render passes of its own; see {@link GluePipeline#wrap()} for
+ * where and when. Geometry of the same {@link RenderType} is drawn together, the types in the order they were first
+ * asked for.
  *
- * <p>Global render state (FBO pool, composite queue, capture flags) lives in
- * {@link ShaderContext#INSTANCE} — this class holds only per-call instance state.</p>
- *
- * <p>Owns native vertex buffers, so it must be closed. Use a try-with-resources
- * block; {@link #close()} ends any pending batch before freeing the buffers, so
- * no explicit {@link #endBatch()} call is needed:</p>
+ * <p>Close it, with a try-with-resources block: {@link #close()} draws what is pending, so {@link #endBatch()} is
+ * only for drawing in the middle.</p>
  * <pre>{@code
  * try (ShadedBufferSource source = pipeline.wrap()) {
- *     // draw calls...
- * } // close() flushes the batch, then frees the buffers
+ *     // source.getBuffer(...).addVertex(...)
+ * }
  * }</pre>
- * <p>{@link #endBatch()} may still be called explicitly to flush mid-stream. It is
- * a no-op when nothing was drawn since the last flush, so an explicit call followed
- * by {@code close()} does not flush twice. {@code close()} itself is idempotent.</p>
  */
 @Environment(EnvType.CLIENT)
-public class ShadedBufferSource implements MultiBufferSource, AutoCloseable {
+public class ShadedBufferSource implements AutoCloseable {
 
     private static final Logger LOGGER = LoggerFactory.getLogger("glue/shader");
-    private static final int DEFAULT_BUFFER_SIZE = GlueConstants.DEFAULT_BUFFER_SIZE;
+    private static final Set<String> REPORTED_TYPES = new HashSet<>();
 
+    private final ShaderContext context = ShaderContext.get();
     private final GluePipeline pipeline;
-    private final CaptureClass captureClass;
-    private final SequencedMap<RenderType, ByteBufferBuilder> fixedBuffers = new LinkedHashMap<>();
-    private final ByteBufferBuilder sharedBuffer = new ByteBufferBuilder(DEFAULT_BUFFER_SIZE);
-    private final MultiBufferSource.BufferSource ownSource;
-    private final boolean useIsolatedCapture;
+    private final boolean isolated;
+    private final StagedVertexBuffer buffer;
+    private final List<Batch> batches = new ArrayList<>();
+    /** The batch that later geometry of its type joins. */
+    private final Map<RenderType, Batch> openBatches = new HashMap<>();
 
-    private boolean pending;
     private boolean closed;
     private boolean broken;
 
+    /** @throws IllegalStateException as {@link GluePipeline#wrap()} */
     public ShadedBufferSource(GluePipeline pipeline) {
         this(pipeline, false);
     }
 
-    public ShadedBufferSource(GluePipeline pipeline, boolean isolatedCapture) {
-        this.pipeline = pipeline;
-        this.captureClass = pipeline.captureClass();
-        this.useIsolatedCapture = isolatedCapture;
-        this.ownSource = MultiBufferSource.immediateWithBuffers(fixedBuffers, sharedBuffer);
-    }
-
-    private static ResourceLocation extractTexture(RenderType renderType) {
-        if (!(renderType instanceof RenderType.CompositeRenderType compositeType)) {
-            return null;
-        }
-        try {
-            RenderType.CompositeState state = ((CompositeRenderTypeAccessor) (Object) compositeType).glue$getState();
-            RenderStateShard.EmptyTextureStateShard textureShard = ((CompositeStateAccessor) (Object) state).glue$getTextureState();
-            Optional<ResourceLocation> texture = ((TextureStateShardAccessor) textureShard).glue$getCutoutTexture();
-            return texture.orElse(null);
-        } catch (Exception e) {
-            LOGGER.debug("[Glue] Failed to extract texture from RenderType {}: {}", renderType.getClass().getSimpleName(), e.getMessage());
-            return null;
-        }
-    }
-
-    @Override
-    public VertexConsumer getBuffer(RenderType renderType) {
-        if (pipeline.ownsRenderType(renderType)) {
-            fixedBuffers.computeIfAbsent(renderType, pipeline::ownedBuffer);
-            pending = true;
-            return ownSource.getBuffer(renderType);
-        }
-
-        ResourceLocation texture = extractTexture(renderType);
-
-        if (texture != null) {
-            RenderType shadedType = pipeline.renderType(texture);
-            fixedBuffers.computeIfAbsent(shadedType, rt -> new ByteBufferBuilder(DEFAULT_BUFFER_SIZE));
-            pending = true;
-            return ownSource.getBuffer(shadedType);
-        }
-
-        String typeName = renderType.getClass().getSimpleName();
-        if (ShaderContext.get().getWarnedNoopTypes().add(typeName)) {
-            LOGGER.debug("[Glue] ShadedBufferSource: dropping draw for unsupported RenderType '{}' ({})", renderType, typeName);
-        }
-        return NoopVertexConsumer.INSTANCE;
-    }
-
-    public void endBatch() {
+    /** @throws IllegalStateException as {@link GluePipeline#wrap()} */
+    public ShadedBufferSource(GluePipeline pipeline, boolean isolated) {
         RenderSystem.assertOnRenderThread();
-        if (!pending) return;
-
-        pending = false;
-        // Cleared only once the flush returns: a throw leaves the owned buffers mid-batch.
-        broken = true;
-        flush();
-        broken = false;
-    }
-
-    private void flush() {
-        if (ShaderContext.get().isCapturing()) {
-            // A capture is already open around this wrap, such as a bloom source's: draw into it, since
-            // captures do not nest.
-            endBatchWithOwnProgram();
-        } else if (useIsolatedCapture) {
-            endBatchIsolated();
-        } else if (!pipeline.writesDepth() && (pipeline.isAdditive() || RenderCompat.isIrisShaderEnabled())) {
-            // Tested against the scene's own depth: overlapping sprites add up in any draw order, and under a pack
-            // a copied depth would equal the scene's where nothing writes it, so the blit would drop the batch.
-            captureOverSceneDepth();
-        } else if (RenderCompat.isIrisShaderEnabled()) {
-            // An additive capture keeps its own depth only, so it draws over what the copy would hide.
-            captureWithPooledFbo(!pipeline.isAdditive(), true, "iris");
-        } else if (pipeline.isAdditive()) {
-            // Vanilla additive: DO copy depth so the sprite is properly
-            // occluded by terrain during capture. The deferred blit later
-            // discards near-black pixels and composites additively, after
-            // entities and clouds have already rendered.
-            captureWithPooledFbo(true, false, "vanilla-additive");
-        } else {
-            ownSource.endBatch();
-        }
-    }
-
-    private void captureWithPooledFbo(boolean copyDepth, boolean withIrisBypass, String pathLabel) {
-        ShaderContext ctx = ShaderContext.get();
-        RenderTarget targetFbo = ctx.acquirePooledFbo();
-        captureClass.clear(targetFbo);
-        ctx.enqueueComposite(targetFbo, captureClass, true);
-
-        ctx.setShouldCopyDepth(copyDepth);
-        ctx.setDepthAlreadyCopied(false);
-        ctx.setCapturing(true, FramebufferHelper.getFramebufferId(targetFbo));
-        try {
-            if (withIrisBypass) {
-                RenderCompat.withIrisBypass(ownSource::endBatch);
-            } else {
-                ownSource.endBatch();
-            }
-        } finally {
-            ctx.setCapturing(false, 0);
-        }
-
-        if (!ctx.isBlitPathLogged()) {
-            ctx.markBlitPathLogged();
-            LOGGER.info("[Glue-Path] {} capture using pooled FBO ({})", pathLabel, captureClass);
-        }
-    }
-
-    private void captureOverSceneDepth() {
-        ShaderContext ctx = ShaderContext.get();
-        RenderTarget targetFbo = ctx.acquirePooledFbo();
-        captureClass.clear(targetFbo);
-        ctx.enqueueComposite(targetFbo, captureClass, false);
-
-        ctx.setShouldCopyDepth(false);
-        ctx.setCapturing(true, FramebufferHelper.getFramebufferId(targetFbo));
-        ctx.captureOverSceneDepth(targetFbo);
-        try {
-            endBatchWithOwnProgram();
-        } finally {
-            ctx.setCapturing(false, 0);
-        }
-    }
-
-    /** Ends the batch into a capture, which the pipeline's own program draws: a shaderpack's is bypassed. */
-    private void endBatchWithOwnProgram() {
-        if (RenderCompat.isIrisShaderEnabled()) {
-            RenderCompat.withIrisBypass(ownSource::endBatch);
-        } else {
-            ownSource.endBatch();
-        }
+        context.requireTarget();
+        this.pipeline = pipeline;
+        this.isolated = isolated;
+        this.buffer = context.batchBuffers().borrow();
     }
 
     /**
-     * Isolated capture: renders to a private FBO regardless of Iris state.
-     * The captured result is accessible via {@link ShaderContext#getIsolatedTarget()}.
+     * Where to write geometry of {@code renderType}, until the next call. A type of another pipeline is drawn
+     * through this one with its texture; one without a texture is not drawn.
      */
-    private void endBatchIsolated() {
-        ShaderContext ctx = ShaderContext.get();
-        Minecraft mc = Minecraft.getInstance();
-        int w = mc.getWindow().getWidth();
-        int h = mc.getWindow().getHeight();
+    public VertexConsumer getBuffer(RenderType renderType) {
+        RenderType shaded = shaded(renderType);
+        if (shaded == null) return NoopVertexConsumer.INSTANCE;
 
-        ctx.setIsolatedFbo(FramebufferHelper.resizeOrCreate(ctx.getIsolatedTarget(), w, h));
-        FramebufferHelper.clear(ctx.getIsolatedTarget(), 0f, 0f, 0f, 0f);
+        return RenderCompat.withDeclaredVertexFormats(() -> {
+            Batch batch = shaded.canConsolidateConsecutiveGeometry()
+                    ? openBatches.computeIfAbsent(shaded, this::append)
+                    : append(shaded);
+            return buffer.getVertexBuilder(batch.draw());
+        });
+    }
 
-        ctx.setIsolatedCapture(true);
+    /** Draws what was written since the last call, nothing if nothing was. */
+    public void endBatch() {
+        RenderSystem.assertOnRenderThread();
+        if (batches.isEmpty()) return;
+
+        // Until the flush returns: a throw leaves the buffer in the middle of a batch.
+        broken = true;
         try {
-            endBatchWithOwnProgram();
+            flush();
         } finally {
-            ctx.setIsolatedCapture(false);
+            batches.clear();
+            openBatches.clear();
         }
+        broken = false;
     }
 
     @Override
@@ -228,16 +109,73 @@ public class ShadedBufferSource implements MultiBufferSource, AutoCloseable {
         try {
             endBatch();
         } finally {
-            sharedBuffer.close();
-            for (Map.Entry<RenderType, ByteBufferBuilder> entry : fixedBuffers.entrySet()) {
-                // The pipeline keeps the buffers of the RenderTypes it owns across wraps.
-                if (!pipeline.ownsRenderType(entry.getKey())) {
-                    entry.getValue().close();
-                } else if (broken) {
-                    pipeline.dropOwnedBuffer(entry.getKey());
-                }
-            }
-            fixedBuffers.clear();
+            if (broken) buffer.close();
+            else context.batchBuffers().giveBack(buffer);
         }
+    }
+
+    private @Nullable RenderType shaded(RenderType renderType) {
+        if (renderType.pipeline() == pipeline.getPipeline()) return renderType;
+
+        RenderSetup.TextureBinding texture = renderType.state.textures.get(GluePipeline.TEXTURE_SAMPLER);
+        if (texture != null) return pipeline.renderType(texture.location());
+
+        if (REPORTED_TYPES.add(renderType.toString()))
+            LOGGER.debug("[Glue] Not drawn through {}, for want of a texture: {}", pipeline.getName(), renderType);
+        return null;
+    }
+
+    private Batch append(RenderType type) {
+        boolean sorted = type.sortOnUpload() && type.primitiveTopology() == PrimitiveTopology.QUADS;
+        VertexSorting sorting = sorted ? RenderSystem.getProjectionType().vertexSorting() : null;
+        Batch batch = new Batch(type, buffer.appendDraw(type.format(), type.primitiveTopology(), sorting));
+        batches.add(batch);
+        return batch;
+    }
+
+    /** Everything that uploads comes before the pass: the game uploads nothing while one is open. */
+    private void flush() {
+        List<PreparedRenderType> prepared = new ArrayList<>(batches.size());
+        for (Batch batch : batches) prepared.add(batch.type().prepare());
+        buffer.upload();
+        RenderPassDescriptor descriptor = context.passFor(isolated);
+
+        // A shader pack would send the pass to its own targets, and draw it with its own programs.
+        RenderCompat.withIrisBypass(() -> {
+            try (RenderPass pass = RenderSystem.getDevice().createCommandEncoder().createRenderPass(descriptor)) {
+                for (int index = 0; index < prepared.size(); index++) draw(pass, batches.get(index), prepared.get(index));
+            }
+        });
+        buffer.endDraw();
+    }
+
+    private void draw(RenderPass pass, Batch batch, PreparedRenderType prepared) {
+        StagedVertexBuffer.ExecuteInfo info = buffer.getExecuteInfo(batch.draw());
+        if (info == null) return;
+
+        RenderPassBinder binder = pipeline.binder(batch.type());
+        if (binder == null) prepared.drawFromBuffer(info, pass);
+        else drawBound(pass, prepared, info, binder);
+    }
+
+    /** {@link PreparedRenderType#drawFromBuffer}, with {@code binder} binding last and choosing the draws. */
+    private static void drawBound(RenderPass pass, PreparedRenderType type, StagedVertexBuffer.ExecuteInfo info,
+                                  RenderPassBinder binder) {
+        pass.setPipeline(RenderSystem.getCompiledPipeline(type.pipeline()));
+        if (type.scissorState().enabled())
+            pass.enableScissor(type.scissorState().x(), type.scissorState().y(),
+                    type.scissorState().width(), type.scissorState().height());
+        RenderSystem.bindDefaultUniforms(pass);
+        pass.setUniform("DynamicTransforms", type.dynamicTransforms());
+        for (PreparedRenderType.Texture texture : type.textures())
+            pass.setUniform(texture.name(), texture.textureView(), texture.sampler());
+        pass.setVertexBuffer(0, info.vertexBuffer().slice());
+        pass.setIndexBuffer(info.indexBuffer(), info.indexType());
+        binder.bind(pass);
+        binder.draw(pass, instances ->
+                pass.drawIndexed(info.indexCount(), instances, info.firstIndex(), info.baseVertex(), 0));
+    }
+
+    private record Batch(RenderType type, StagedVertexBuffer.Draw draw) {
     }
 }

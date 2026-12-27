@@ -2,7 +2,7 @@ package fr.lacaleche.glue.registries;
 
 import fr.lacaleche.glue.client.registries.GlueClientRegistries;
 import fr.lacaleche.glue.client.render.outline.GlueOutlineRenderer;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -13,7 +13,7 @@ public class OutlineRendererRegistry extends GlueRegistry {
         super(modId);
     }
 
-    public OutlineRendererRegistry(String modId, Function<String, ResourceLocation> idFunction) {
+    public OutlineRendererRegistry(String modId, Function<String, Identifier> idFunction) {
         super(modId, idFunction);
     }
 

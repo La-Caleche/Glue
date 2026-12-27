@@ -9,11 +9,9 @@
           "name": "glue-test:test_chair"
         }
       ],
-      "conditions": [
-        {
-          "condition": "minecraft:survives_explosion"
-        }
-      ]
+      "condition": {
+        "type": "minecraft:survives_explosion"
+      }
     }
   ],
   "random_sequence": "glue-test:blocks/test_chair"

@@ -4,12 +4,12 @@ import fr.lacaleche.glue.shaper.BlockShapeProvider;
 import fr.lacaleche.glue.testmod.Testmod;
 import fr.lacaleche.glue.testmod.blocks.demo.TestChairBlock;
 import fr.lacaleche.glue.testmod.registries.TestBlocks;
-import net.fabricmc.fabric.api.datagen.v1.FabricDataOutput;
+import net.fabricmc.fabric.api.datagen.v1.FabricPackOutput;
 
 /** The showcase blocks whose shapes come from their models. */
 public class ShowcaseBlockShapes extends BlockShapeProvider {
 
-    public ShowcaseBlockShapes(FabricDataOutput output) {
+    public ShowcaseBlockShapes(FabricPackOutput output) {
         super(output);
     }
 

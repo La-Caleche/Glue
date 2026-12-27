@@ -37,7 +37,7 @@ public final class GizmoView {
     /**
      * @param camera     the camera's position, which the view matrix is relative to
      * @param view       the camera-relative view matrix
-     * @param projection a perspective projection
+     * @param projection a perspective projection, its depth reversed as the game's or not
      * @param x          the drawn rectangle's left edge, in GUI pixels
      */
     public GizmoView(Vector3dc camera, Matrix4fc view, Matrix4fc projection, float x, float y, float width,
@@ -66,10 +66,10 @@ public final class GizmoView {
     public static @Nullable GizmoView world() {
         Matrix4f view = FrameMatrices.getView();
         Matrix4f projection = FrameMatrices.getProjection();
-        if (view == null || projection == null) return null;
+        Vec3 camera = FrameMatrices.getCameraPosition();
+        if (view == null || projection == null || camera == null) return null;
 
         Minecraft client = Minecraft.getInstance();
-        Vec3 camera = client.gameRenderer.getMainCamera().getPosition();
         Window window = client.getWindow();
         return new GizmoView(new Vector3d(camera.x, camera.y, camera.z), view, projection, 0.0F, 0.0F,
                 window.getGuiScaledWidth(), window.getGuiScaledHeight());
@@ -99,14 +99,18 @@ public final class GizmoView {
                 this.y + (0.5F - ndcY * 0.5F) * this.height, this.depth(point));
     }
 
-    /** The ray under a point in GUI pixels: its camera-relative origin and its unit direction. */
+    /**
+     * The ray under a point in GUI pixels: its camera-relative origin and its unit direction. It goes through two
+     * depths every projection has, reversed or not, and starts at the nearer one.
+     */
     void ray(double pointerX, double pointerY, Vector3f origin, Vector3f direction) {
         float ndcX = (float) ((pointerX - this.x) / this.width * 2.0 - 1.0);
         float ndcY = (float) (1.0 - (pointerY - this.y) / this.height * 2.0);
-        Vector4f near = new Vector4f(ndcX, ndcY, -1.0F, 1.0F).mul(this.inverse);
-        Vector4f far = new Vector4f(ndcX, ndcY, 1.0F, 1.0F).mul(this.inverse);
-        origin.set(near.x / near.w, near.y / near.w, near.z / near.w);
-        direction.set(far.x / far.w, far.y / far.w, far.z / far.w).sub(origin).normalize();
+        Vector3f a = this.inverse.transformProject(new Vector3f(ndcX, ndcY, 0.25F));
+        Vector3f b = this.inverse.transformProject(new Vector3f(ndcX, ndcY, 0.75F));
+        boolean aIsNearer = this.depth(a) < this.depth(b);
+        origin.set(aIsNearer ? a : b);
+        direction.set(aIsNearer ? b : a).sub(origin).normalize();
     }
 
     /** How far a camera-relative point lies along the view. */

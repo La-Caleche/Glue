@@ -22,18 +22,15 @@ public sealed interface OptionRow<S> permits OptionRow.Slider, OptionRow.Toggle,
 
     OptionImpact impact();
 
-    /**
-     * Whether the vanilla screen may set this row beside the next half row, two to a line. Sodium's page shows
-     * one row per line whatever this says.
-     */
+    /** Whether the options screen may set this row beside the next half row, two to a line. */
     boolean half();
 
-    /** This row, set beside the next half row on the vanilla screen. */
+    /** This row, set beside the next half row. */
     OptionRow<S> asHalf();
 
     /**
      * Whole numbers from {@code min} to {@code max} by {@code step}, each shown as {@code label} gives it.
-     * {@code max - min} is a multiple of {@code step}, as Sodium's slider requires.
+     * {@code max - min} is a multiple of {@code step}.
      */
     record Slider<S>(String key, int min, int max, int step, IntFunction<Component> label,
                      Function<S, Integer> get, BiFunction<S, Integer, S> with, OptionImpact impact, boolean half)
@@ -80,7 +77,7 @@ public sealed interface OptionRow<S> permits OptionRow.Slider, OptionRow.Toggle,
 
     /**
      * One constant of {@code type}, cycled through in declaration order. {@code label} gives the whole text the
-     * row shows for a constant, on both screens.
+     * row shows for a constant.
      */
     record Choice<S, E extends Enum<E>>(String key, Class<E> type, Function<E, Component> label,
                                         Function<S, E> get, BiFunction<S, E, S> with, OptionImpact impact,

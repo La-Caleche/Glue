@@ -4,6 +4,7 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import org.joml.Matrix3f;
 import org.joml.Matrix4f;
+import org.joml.Matrix4fc;
 import org.joml.Vector3f;
 import org.joml.Vector4f;
 
@@ -35,7 +36,7 @@ public class InjectPoseVertexConsumer implements VertexConsumer {
      * overload to make the intent obvious at the call site.
      */
     @Override
-    public VertexConsumer addVertex(Matrix4f matrix, float x, float y, float z) {
+    public VertexConsumer addVertex(Matrix4fc matrix, float x, float y, float z) {
         Vector4f vector4f = this.pose.transform(new Vector4f(x, y, z, 1.0F));
         return this.delegate.addVertex(vector4f.x, vector4f.y, vector4f.z);
     }
@@ -43,6 +44,11 @@ public class InjectPoseVertexConsumer implements VertexConsumer {
     @Override
     public VertexConsumer setColor(int red, int green, int blue, int alpha) {
         return this.delegate.setColor(red, green, blue, alpha);
+    }
+
+    @Override
+    public VertexConsumer setColor(int color) {
+        return this.delegate.setColor(color);
     }
 
     @Override
@@ -61,8 +67,18 @@ public class InjectPoseVertexConsumer implements VertexConsumer {
     }
 
     @Override
+    public VertexConsumer setUv3(float u, float v) {
+        return this.delegate.setUv3(u, v);
+    }
+
+    @Override
     public VertexConsumer setNormal(float x, float y, float z) {
         Vector3f vector3f = this.normal.transform(new Vector3f(x, y, z));
         return this.delegate.setNormal(vector3f.x, vector3f.y, vector3f.z);
+    }
+
+    @Override
+    public VertexConsumer setLineWidth(float width) {
+        return this.delegate.setLineWidth(width);
     }
 }

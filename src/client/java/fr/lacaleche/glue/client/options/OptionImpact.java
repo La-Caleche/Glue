@@ -1,6 +1,6 @@
 package fr.lacaleche.glue.client.options;
 
-/** How much an option weighs on the frame. Sodium's page shows it beside the option; the vanilla screen does not. */
+/** How much an option weighs on the frame. The options screen does not show it. */
 public enum OptionImpact {
     LOW,
     MEDIUM,

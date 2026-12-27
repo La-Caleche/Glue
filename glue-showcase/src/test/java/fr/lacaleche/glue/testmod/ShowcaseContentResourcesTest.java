@@ -3,6 +3,13 @@ package fr.lacaleche.glue.testmod;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.mojang.serialization.JsonOps;
+import net.minecraft.SharedConstants;
+import net.minecraft.core.Holder;
+import net.minecraft.server.Bootstrap;
+import net.minecraft.world.level.storage.loot.LootPool;
+import net.minecraft.world.level.storage.loot.predicates.ExplosionCondition;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
@@ -13,6 +20,7 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -23,8 +31,16 @@ class ShowcaseContentResourcesTest {
             "test_spinning",
             "test_shader",
             "test_additive_sprite",
-            "test_shape"
+            "test_shape",
+            "test_chair",
+            "test_stove"
     );
+
+    @BeforeAll
+    static void bootstrapRegistries() {
+        SharedConstants.tryDetectVersion();
+        Bootstrap.bootStrap();
+    }
 
     @Test
     void everyDemoBlockHasCompleteResources() throws IOException {
@@ -45,6 +61,20 @@ class ShowcaseContentResourcesTest {
             assertTrue(pickaxeBlocks.asList().stream()
                     .anyMatch(value -> value.getAsString().equals("glue-test:" + block)),
                     "Missing pickaxe tag entry for " + block);
+        }
+    }
+
+    /** The game ignores a key it does not know: only its own codec tells whether the condition is read. */
+    @Test
+    void everyDemoBlockCanBeLostToAnExplosion() throws IOException {
+        for (String block : BLOCKS) {
+            JsonObject pool = resourceJson("data/glue-test/loot_table/blocks/" + block + ".json")
+                    .getAsJsonArray("pools").get(0).getAsJsonObject();
+            // The block's item is registered by the mod, which is not running.
+            pool.getAsJsonArray("entries").get(0).getAsJsonObject().addProperty("name", "minecraft:stone");
+            LootPool read = LootPool.CODEC.parse(JsonOps.INSTANCE, pool).getOrThrow();
+
+            assertInstanceOf(ExplosionCondition.class, read.condition.map(Holder::value).orElse(null), block);
         }
     }
 

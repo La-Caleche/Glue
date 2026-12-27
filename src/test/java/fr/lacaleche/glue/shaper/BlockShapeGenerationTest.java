@@ -5,7 +5,7 @@ import com.google.gson.JsonParser;
 import com.mojang.math.Quadrant;
 import com.mojang.serialization.JsonOps;
 import net.minecraft.core.Direction;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.BooleanOp;
@@ -62,7 +62,7 @@ class BlockShapeGenerationTest {
 
     @Test
     void sixteenStepRotationTurnsLikeABlockstateYRotation() {
-        Matrix4f blockstateY90 = new BlockstateResolver.Placement(ResourceLocation.parse("test:m"), Quadrant.R0, Quadrant.R90).rotation();
+        Matrix4f blockstateY90 = new BlockstateResolver.Placement(Identifier.parse("test:m"), Quadrant.R0, Quadrant.R90).rotation();
         Matrix4f fourSteps = new Matrix4f().rotationY((float) Math.toRadians(-22.5 * 4));
 
         assertTrue(blockstateY90.equals(fourSteps, 1e-6f), () -> blockstateY90 + " vs " + fourSteps);
@@ -75,9 +75,9 @@ class BlockShapeGenerationTest {
                 {"elements": [{"from": [0, 0, 0], "to": [16, 4, 16]}]}""");
         ModelSource source = new ModelSource(List.of(this.root));
         List<BlockstateResolver.Placement> placements = List.of(
-                new BlockstateResolver.Placement(ResourceLocation.parse("test:block/shelf"), Quadrant.R0, Quadrant.R90));
+                new BlockstateResolver.Placement(Identifier.parse("test:block/shelf"), Quadrant.R0, Quadrant.R90));
 
-        VoxelShape collision = BlockShapeProvider.shape(placements, ResourceLocation.parse("test:block/shelf_collision"),
+        VoxelShape collision = BlockShapeProvider.shape(placements, Identifier.parse("test:block/shelf_collision"),
                 new Matrix4f(), 16, source);
 
         assertSameShape(Shapes.box(0, 0, 0, 1, 0.25, 1), collision, "");
@@ -165,7 +165,7 @@ class BlockShapeGenerationTest {
         writeModel("test", "block/child", """
                 {"parent": "test:block/middle"}""");
 
-        ShapeGeometry geometry = new ModelSource(List.of(this.root)).geometry(ResourceLocation.parse("test:block/child"));
+        ShapeGeometry geometry = new ModelSource(List.of(this.root)).geometry(Identifier.parse("test:block/child"));
 
         assertEquals(1, geometry.boxes().size());
         GeometryBox box = geometry.boxes().getFirst();
@@ -182,8 +182,8 @@ class BlockShapeGenerationTest {
                 {"textures": {"all": "test:block/a"}}""");
         ModelSource source = new ModelSource(List.of(this.root));
 
-        assertTrue(source.geometry(ResourceLocation.parse("test:block/generated")).boxes().isEmpty());
-        assertTrue(source.geometry(ResourceLocation.parse("test:block/textures_only")).boxes().isEmpty());
+        assertTrue(source.geometry(Identifier.parse("test:block/generated")).boxes().isEmpty());
+        assertTrue(source.geometry(Identifier.parse("test:block/textures_only")).boxes().isEmpty());
     }
 
     @Test
@@ -195,9 +195,9 @@ class BlockShapeGenerationTest {
         ModelSource source = new ModelSource(List.of(this.root));
 
         IllegalStateException missing = assertThrows(IllegalStateException.class,
-                () -> source.geometry(ResourceLocation.parse("test:block/nowhere")));
+                () -> source.geometry(Identifier.parse("test:block/nowhere")));
         IllegalStateException cycle = assertThrows(IllegalStateException.class,
-                () -> source.geometry(ResourceLocation.parse("test:block/a")));
+                () -> source.geometry(Identifier.parse("test:block/a")));
 
         assertTrue(missing.getMessage().contains("assets/test/models/block/nowhere.json"), missing.getMessage());
         assertTrue(cycle.getMessage().contains("cycle"), cycle.getMessage());
@@ -226,7 +226,7 @@ class BlockShapeGenerationTest {
 
     @Test
     void placedModelTurnsLikeItsBlockstateRotationThenItsTurn() {
-        BlockstateResolver.Placement placement = new BlockstateResolver.Placement(ResourceLocation.parse("test:block/a"), Quadrant.R90, Quadrant.R180);
+        BlockstateResolver.Placement placement = new BlockstateResolver.Placement(Identifier.parse("test:block/a"), Quadrant.R90, Quadrant.R180);
         Matrix4f expected = ShapeGeometry.aboutCentre(new Matrix4f().rotationY((float) Math.toRadians(-45)).mul(placement.rotation()));
 
         Matrix4f transform = new BlockShapesFile.PlacedModel(0, 90, 180, 45).transform();
@@ -239,7 +239,7 @@ class BlockShapeGenerationTest {
         writeModel("test", "block/flat", """
                 {"elements": [{"from": [0, 0, 0], "to": [16, 2, 16], "rotation": {"angle": 0, "axis": "y", "origin": [8, 8, 8]}}]}""");
 
-        ShapeGeometry geometry = new ModelSource(List.of(this.root)).geometry(ResourceLocation.parse("test:block/flat"));
+        ShapeGeometry geometry = new ModelSource(List.of(this.root)).geometry(Identifier.parse("test:block/flat"));
 
         assertNull(geometry.boxes().getFirst().rotation());
     }

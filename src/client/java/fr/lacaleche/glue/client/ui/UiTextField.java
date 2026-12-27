@@ -1,7 +1,7 @@
 package fr.lacaleche.glue.client.ui;
 
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.network.chat.Component;
 
@@ -52,7 +52,7 @@ public final class UiTextField extends EditBox {
     }
 
     @Override
-    public void renderWidget(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+    public void extractWidgetRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
         String current = this.value.get();
         if (!this.isFocused() && !current.equals(this.getValue())) this.setValue(current);
 
@@ -61,8 +61,8 @@ public final class UiTextField extends EditBox {
         graphics.fill(this.frameX, this.frameY, this.frameX + this.frameWidth, this.frameY + this.frameHeight,
                 lit ? style.hover() : style.control());
         if (this.isFocused()) {
-            graphics.renderOutline(this.frameX, this.frameY, this.frameWidth, this.frameHeight, style.focus());
+            graphics.outline(this.frameX, this.frameY, this.frameWidth, this.frameHeight, style.focus());
         }
-        super.renderWidget(graphics, mouseX, mouseY, partialTick);
+        super.extractWidgetRenderState(graphics, mouseX, mouseY, partialTick);
     }
 }

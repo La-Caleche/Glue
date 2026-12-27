@@ -1,13 +1,13 @@
 package fr.lacaleche.glue.registries;
 
-import com.mojang.blaze3d.pipeline.RenderPipeline;
+import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 import fr.lacaleche.glue.client.registries.GlueClientRegistries;
 import fr.lacaleche.glue.client.shader.GluePipeline;
 import fr.lacaleche.glue.compat.RenderCompat;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 import net.minecraft.client.renderer.RenderPipelines;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -24,7 +24,7 @@ public class CoreShaderRegistry extends GlueRegistry {
         super(modId);
     }
 
-    public CoreShaderRegistry(String modId, Function<String, ResourceLocation> idFunction) {
+    public CoreShaderRegistry(String modId, Function<String, Identifier> idFunction) {
         super(modId, idFunction);
     }
 
@@ -65,8 +65,8 @@ public class CoreShaderRegistry extends GlueRegistry {
 
     /** Registers a {@link GluePipeline} tracked in {@link GlueClientRegistries#PIPELINES}. */
     public GluePipeline registerPipeline(String name,
-                                         ResourceLocation vertexShader,
-                                         ResourceLocation fragmentShader,
+                                         Identifier vertexShader,
+                                         Identifier fragmentShader,
                                          Consumer<GluePipeline.Builder> customizer) {
         GluePipeline.Builder builder = GluePipeline.builder(this.id(name), vertexShader, fragmentShader);
         customizer.accept(builder);

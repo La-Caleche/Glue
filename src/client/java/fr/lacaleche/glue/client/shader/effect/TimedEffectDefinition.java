@@ -5,7 +5,7 @@ import com.mojang.serialization.codecs.RecordCodecBuilder;
 import fr.lacaleche.glue.client.shader.PostShaderHandle;
 import fr.lacaleche.glue.client.shader.TimedPostEffect;
 import fr.lacaleche.glue.client.registries.GlueClientRegistries;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 
 import java.util.Optional;
 
@@ -32,7 +32,7 @@ import java.util.Optional;
  * }</pre>
  */
 public record TimedEffectDefinition(
-        ResourceLocation postChain,
+        Identifier postChain,
         String uboName,
         int uboSize,
         int duration,
@@ -40,7 +40,7 @@ public record TimedEffectDefinition(
 ) {
 
     public static final Codec<TimedEffectDefinition> CODEC = RecordCodecBuilder.create(i -> i.group(
-            ResourceLocation.CODEC.fieldOf("post_chain").forGetter(TimedEffectDefinition::postChain),
+            Identifier.CODEC.fieldOf("post_chain").forGetter(TimedEffectDefinition::postChain),
             Codec.STRING.fieldOf("ubo_name").forGetter(TimedEffectDefinition::uboName),
             Codec.INT.optionalFieldOf("ubo_size", 4).forGetter(TimedEffectDefinition::uboSize),
             Codec.INT.optionalFieldOf("duration", 20).forGetter(TimedEffectDefinition::duration),

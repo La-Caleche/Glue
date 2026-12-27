@@ -1,9 +1,10 @@
 package fr.lacaleche.glue.client.shader.pipeline;
 
+import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import fr.lacaleche.glue.client.shader.GluePipeline;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 
 import java.util.List;
 import java.util.Optional;
@@ -12,16 +13,16 @@ import java.util.Optional;
  * Data-driven description of a {@link GluePipeline}, loaded from
  * {@code assets/<modid>/glue/pipelines/<name>.json}.
  *
- * <p>{@link #bake(ResourceLocation)} delegates to {@link GluePipeline.Builder}
+ * <p>{@link #bake(Identifier)} delegates to {@link GluePipeline.Builder}
  * — JSON is a second front door onto the same builder, not a parallel
  * construction path.</p>
  */
 public record PipelineDefinition(
-        ResourceLocation vertexShader,
-        ResourceLocation fragmentShader,
+        Identifier vertexShader,
+        Identifier fragmentShader,
         PipelineCodecs.SnippetKey snippet,
         PipelineCodecs.VertexFormatKey vertexFormat,
-        com.mojang.blaze3d.vertex.VertexFormat.Mode vertexMode,
+        PrimitiveTopology vertexMode,
         Optional<PipelineCodecs.BlendFunctionKey> blend,
         Optional<Float> alphaCutout,
         boolean cull,
@@ -34,16 +35,16 @@ public record PipelineDefinition(
     private static final List<String> DEFAULT_SAMPLERS = List.of("Sampler0", "Sampler1", "Sampler2");
 
     public static final Codec<PipelineDefinition> CODEC = RecordCodecBuilder.create(i -> i.group(
-            ResourceLocation.CODEC.fieldOf("vertex_shader").forGetter(PipelineDefinition::vertexShader),
-            ResourceLocation.CODEC.fieldOf("fragment_shader").forGetter(PipelineDefinition::fragmentShader),
+            Identifier.CODEC.fieldOf("vertex_shader").forGetter(PipelineDefinition::vertexShader),
+            Identifier.CODEC.fieldOf("fragment_shader").forGetter(PipelineDefinition::fragmentShader),
             PipelineCodecs.SnippetKey.CODEC
                     .optionalFieldOf("snippet", PipelineCodecs.SnippetKey.MATRICES_FOG_LIGHT_DIR)
                     .forGetter(PipelineDefinition::snippet),
             PipelineCodecs.VertexFormatKey.CODEC
-                    .optionalFieldOf("vertex_format", PipelineCodecs.VertexFormatKey.NEW_ENTITY)
+                    .optionalFieldOf("vertex_format", PipelineCodecs.VertexFormatKey.ENTITY)
                     .forGetter(PipelineDefinition::vertexFormat),
             PipelineCodecs.VERTEX_FORMAT_MODE_CODEC
-                    .optionalFieldOf("vertex_mode", com.mojang.blaze3d.vertex.VertexFormat.Mode.QUADS)
+                    .optionalFieldOf("vertex_mode", PrimitiveTopology.QUADS)
                     .forGetter(PipelineDefinition::vertexMode),
             PipelineCodecs.BlendFunctionKey.CODEC
                     .optionalFieldOf("blend")
@@ -68,7 +69,7 @@ public record PipelineDefinition(
      * Materializes this definition into a {@link GluePipeline}, registered with
      * the vanilla {@code RenderPipelines} registry under the given id.
      */
-    public GluePipeline bake(ResourceLocation id) {
+    public GluePipeline bake(Identifier id) {
         GluePipeline.Builder b = GluePipeline.builder(id, vertexShader, fragmentShader)
                 .snippet(snippet.resolve())
                 .vertexFormat(vertexFormat.resolve(), vertexMode)

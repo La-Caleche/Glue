@@ -1,7 +1,7 @@
 package fr.lacaleche.glue.testmod.ui;
 
-import com.mojang.blaze3d.opengl.GlTexture;
-import com.mojang.blaze3d.textures.GpuTexture;
+import com.mojang.renderpearl.backend.opengl.GlTexture;
+import com.mojang.renderpearl.api.textures.GpuTexture;
 import fr.lacaleche.glue.client.debug.DeveloperMenu;
 import fr.lacaleche.glue.client.shader.PostShaderHandle;
 import fr.lacaleche.glue.client.ui.UiPage;
@@ -17,7 +17,7 @@ import fr.lacaleche.glue.testmod.scene.SceneDemos;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.navigation.ScreenRectangle;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
@@ -44,7 +44,7 @@ public final class ShowcaseMenu {
 
     public static void open() {
         Minecraft client = Minecraft.getInstance();
-        client.setScreen(new UiScreen(Component.literal("Glue Showcase"), client.screen, List.of(
+        client.gui.setScreen(new UiScreen(Component.literal("Glue Showcase"), client.gui.screen(), List.of(
                 new UiScreen.Group(Component.literal("Demos"), List.of(new ScenesPage(), new EffectsPage(),
                         new DebugPage())),
                 new UiScreen.Group(Component.literal("UI kit"), List.of(new WidgetsPage(), new TexturePage())))));
@@ -197,14 +197,14 @@ public final class ShowcaseMenu {
             builder.section(Component.literal("Panel"));
             builder.button(Component.literal("Panel"), Component.literal("These widgets in a panel over the world, "
                     + "which keeps running: the pointer is free and the game is not paused."), Component.literal("Open"),
-                    () -> Minecraft.getInstance().setScreen(new UiPanelScreen(this.title(), new WidgetsPage())));
+                    () -> Minecraft.getInstance().gui.setScreen(new UiPanelScreen(this.title(), new WidgetsPage())));
         }
     }
 
     private static final class TexturePage implements UiPage {
 
-        private static final ResourceLocation BLOCK_ATLAS =
-                ResourceLocation.withDefaultNamespace("textures/atlas/blocks.png");
+        private static final Identifier BLOCK_ATLAS =
+                Identifier.withDefaultNamespace("textures/atlas/blocks.png");
 
         @Override
         public Component title() {

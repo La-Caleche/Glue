@@ -1,5 +1,6 @@
 package fr.lacaleche.glue.client.camera;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
 import net.minecraft.client.Minecraft;
@@ -63,8 +64,8 @@ public class OrbitCameraController extends AbstractCameraController {
         this.updateCameraState();
     }
 
-    public float getRotationX() { return super.getXRot(); }
-    public float getRotationY() { return super.getYRot(); }
+    public float getRotationX() { return super.xRot(); }
+    public float getRotationY() { return super.yRot(); }
 
     public void setOrbitRotation(float rotX, float rotY) {
         super.setRotation(rotY, Mth.clamp(rotX, -90.0f, 90.0f));
@@ -90,16 +91,16 @@ public class OrbitCameraController extends AbstractCameraController {
         float deltaX = mouseX - lastMouseX;
         float deltaY = mouseY - lastMouseY;
 
-        if (dragButton == 0) {
+        if (dragButton == InputConstants.MOUSE_BUTTON_LEFT) {
             float newRotY = getRotationY() + deltaX * ROTATION_SENSITIVITY;
             float newRotX = Mth.clamp(getRotationX() + deltaY * ROTATION_SENSITIVITY, -90.0f, 90.0f);
             this.setOrbitRotation(newRotX, newRotY);
-        } else if (dragButton == 1) {
+        } else if (dragButton == InputConstants.MOUSE_BUTTON_RIGHT) {
             float scale = (float) (2.0 * zoom * Math.tan(Math.toRadians(fov * 0.5f)) / viewportHeight);
             float panYSign = invertPanY ? 1 : -1;
 
-            Vector3f right = new Vector3f(this.getLeftVector()).negate();
-            Vector3f up = new Vector3f(this.getUpVector());
+            Vector3f right = new Vector3f(this.leftVector()).negate();
+            Vector3f up = new Vector3f(this.upVector());
 
             pivot.add(
                     right.x * (-deltaX * scale) + up.x * (panYSign * deltaY * scale),
@@ -118,6 +119,7 @@ public class OrbitCameraController extends AbstractCameraController {
         updateCameraState();
     }
 
+    @Override
     public void reset() {
         zoom = 5f;
         isDragging = false;
@@ -158,8 +160,8 @@ public class OrbitCameraController extends AbstractCameraController {
     public Matrix4f buildViewMatrix() {
         PoseStack matrices = new PoseStack();
         matrices.translate(0, 0, -zoom);
-        matrices.mulPose(Axis.XP.rotationDegrees(getRotationX()));
-        matrices.mulPose(Axis.YP.rotationDegrees(getRotationY() + 180.0f));
+        matrices.rotateDegrees(Axis.XP, getRotationX());
+        matrices.rotateDegrees(Axis.YP, getRotationY() + 180.0f);
         matrices.translate(-pivot.x, -pivot.y, -pivot.z);
         return new Matrix4f(matrices.last().pose());
     }

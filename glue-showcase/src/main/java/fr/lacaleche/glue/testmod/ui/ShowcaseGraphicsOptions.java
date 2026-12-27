@@ -10,9 +10,8 @@ import java.util.Locale;
 
 /**
  * The showcase's graphics settings, the example for a mod adding its own: a button at the foot of the video
- * settings opens them, and with Sodium installed they are also a page of Sodium's settings screen. The settings
- * are one record; a preset row sets them all, and reads "Custom" when they match none. They live in memory only
- * here, where a mod would save them to its config file in {@code apply}.
+ * settings opens them. The settings are one record; a preset row sets them all, and reads "Custom" when they
+ * match none. They live in memory only here, where a mod would save them to its config file in {@code apply}.
  */
 public final class ShowcaseGraphicsOptions {
 

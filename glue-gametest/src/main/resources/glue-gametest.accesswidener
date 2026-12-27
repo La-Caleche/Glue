@@ -1,5 +1,8 @@
-accessWidener v2 named
+accessWidener v2 official
 
 # Container hit-testing must use the current layout, including recipe-book offsets.
 accessible field net/minecraft/client/gui/screens/inventory/AbstractContainerScreen leftPos I
 accessible field net/minecraft/client/gui/screens/inventory/AbstractContainerScreen topPos I
+
+# A filmed frame picks its target at the film's time, as the game's own frame does at real time.
+accessible method net/minecraft/client/Minecraft pick (F)V

@@ -19,6 +19,6 @@
   "item.glue-test.test_component.tooltip.translation": "Translation : %s",
   "item.glue-test.test_component.tooltip.scale": "Échelle : %s",
   "item.glue-test.test_component.tooltip.use": "Clic droit pour changer ; accroupi pour réinitialiser",
-  "key.categories.glue_test": "Test Glue",
+  "key.category.glue-test.main": "Test Glue",
   "key.glue-test.open_showcase_menu": "Ouvrir le menu du showcase"
 }

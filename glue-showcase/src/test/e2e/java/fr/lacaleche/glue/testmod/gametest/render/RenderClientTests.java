@@ -3,10 +3,14 @@ package fr.lacaleche.glue.testmod.gametest.render;
 import com.mojang.blaze3d.platform.Window;
 import fr.lacaleche.glue.client.viewport.GameViewport;
 import fr.lacaleche.glue.gametest.IrisTest;
+import fr.lacaleche.glue.testmod.blocks.demo.TestShaderBlockEntity;
 import fr.lacaleche.glue.testmod.gametest.WorldClientTest;
+import fr.lacaleche.glue.testmod.registries.TestBlocks;
+import fr.lacaleche.glue.testmod.render.TestShaderPipelines;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
@@ -26,20 +30,20 @@ public final class RenderClientTests {
         protected final void test() {
             this.world.getServer().runOnServer(server -> {
                 ServerLevel level = server.overworld();
-                level.setDayTime(18000);
                 for (int x = -12; x <= 12; x++) {
                     for (int z = -12; z <= 16; z++) {
                         level.setBlockAndUpdate(new BlockPos(x, -1, z), (x < 0 ? Blocks.STONE_BRICKS : Blocks.QUARTZ_BLOCK).defaultBlockState());
                     }
                 }
                 for (int y = 0; y < 4; y++) {
-                    level.setBlockAndUpdate(new BlockPos(4, y, 7), Blocks.RED_TERRACOTTA.defaultBlockState());
-                    level.setBlockAndUpdate(new BlockPos(7, y, 7), Blocks.BLUE_TERRACOTTA.defaultBlockState());
+                    level.setBlockAndUpdate(new BlockPos(4, y, 7), Blocks.DYED_TERRACOTTA.pick(DyeColor.RED).defaultBlockState());
+                    level.setBlockAndUpdate(new BlockPos(7, y, 7), Blocks.DYED_TERRACOTTA.pick(DyeColor.BLUE).defaultBlockState());
                 }
             });
+            this.time(18000);
             this.world.getServer().runCommand("summon minecraft:cow 5 0 8 {NoAI:1b,Silent:1b,Invulnerable:1b}");
             this.pose(9, 0, 13, 125, 15);
-            this.world.getClientWorld().waitForChunksRender();
+            this.world.getConnection().waitForChunksRender();
             try {
                 this.renderTest();
             } finally {
@@ -48,6 +52,10 @@ public final class RenderClientTests {
         }
 
         protected abstract void renderTest();
+
+        protected void time(int ticks) {
+            this.world.getServer().runCommand("time set " + ticks);
+        }
 
         protected void pose(double x, double y, double z, float yaw, float pitch) {
             this.world.getServer().runOnServer(server -> server.getPlayerList().getPlayers().getFirst().teleportTo(x, y, z));
@@ -60,6 +68,35 @@ public final class RenderClientTests {
         }
     }
 
+    /** The demo blocks whose renderers draw through Glue's pipelines, once per pipeline of the shader block. */
+    public static final class DemoBlocks extends Arena {
+
+        private static final BlockPos SHADER_BLOCK = new BlockPos(-3, 0, -1);
+        private static final int PIPELINES = 3;
+
+        @Override
+        protected void renderTest() {
+            this.world.getServer().runOnServer(server -> {
+                ServerLevel level = server.overworld();
+                level.setBlockAndUpdate(SHADER_BLOCK, TestBlocks.TEST_SHADER_BLOCK.defaultBlockState());
+                level.setBlockAndUpdate(SHADER_BLOCK.east(2), TestBlocks.TEST_SPINNING_BLOCK.defaultBlockState());
+                level.setBlockAndUpdate(SHADER_BLOCK.east(4), TestBlocks.TEST_ADDITIVE_SPRITE_BLOCK.defaultBlockState());
+                level.setBlockAndUpdate(SHADER_BLOCK.east(6), TestBlocks.TEST_OUTLINE_BLOCK.defaultBlockState());
+            });
+            this.pose(0, 0, 4, 180, 0);
+            for (int index = 0; index < PIPELINES; index++) {
+                int shown = index;
+                this.waitUntil("shader " + index + " synchronized", client ->
+                        client.level.getBlockEntity(SHADER_BLOCK) instanceof TestShaderBlockEntity block
+                                && block.getShaderIndex() == shown);
+                this.game.waitForWorldFrames(5);
+                this.screenshot("demo-blocks-" + this.context.computeOnClient(client -> TestShaderPipelines.nameOf(shown)));
+                this.world.getServer().runOnServer(server ->
+                        ((TestShaderBlockEntity) server.overworld().getBlockEntity(SHADER_BLOCK)).cycleShader());
+            }
+        }
+    }
+
     public static final class ViewportSky extends Arena {
 
         @Override
@@ -68,12 +105,12 @@ public final class RenderClientTests {
             try (IrisTest iris = hasIris ? new IrisTest(this.context) : null) {
                 if (iris != null) iris.setEnabled(false);
                 this.world.getServer().runOnServer(server -> server.getPlayerList().getPlayers().getFirst().setGameMode(GameType.SPECTATOR));
-                this.world.getServer().runOnServer(server -> server.overworld().setDayTime(6000));
+                this.time(6000);
                 this.pose(9, 160, 13, 0, 0);
                 this.sky("day-window", 0, 0, 0);
                 this.sky("day-viewport", 0, 0.55, 0.6);
                 this.sky("day-viewport-below-horizon", 35, 0.55, 0.6);
-                this.world.getServer().runOnServer(server -> server.overworld().setDayTime(18000));
+                this.time(18000);
                 this.sky("night-window", 0, 0, 0);
                 this.sky("night-viewport", 0, 0.55, 0.6);
                 this.sky("night-viewport-tall", 0, 0.28, 0.85);
@@ -83,7 +120,7 @@ public final class RenderClientTests {
                     server.getPlayerList().getPlayers().getFirst().teleportTo(nether, 0, 200, 0, Set.of(), 0, 0, false);
                 });
                 this.waitUntil("Nether synchronized", client -> client.level.dimension().equals(Level.NETHER));
-                this.world.getClientWorld().waitForChunksRender();
+                this.world.getConnection().waitForChunksRender();
                 this.sky("no-sky-window", 0, 0, 0);
                 this.sky("no-sky-viewport", 0, 0.55, 0.6);
             }

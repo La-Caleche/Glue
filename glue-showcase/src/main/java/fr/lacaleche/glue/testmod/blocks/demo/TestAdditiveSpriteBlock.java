@@ -1,6 +1,5 @@
 package fr.lacaleche.glue.testmod.blocks.demo;
 
-import com.mojang.serialization.MapCodec;
 import fr.lacaleche.glue.block.GlueBlock;
 import fr.lacaleche.glue.testmod.registries.TestBlockEntities;
 import net.minecraft.core.BlockPos;
@@ -19,15 +18,8 @@ import net.minecraft.world.level.block.state.BlockState;
  */
 public class TestAdditiveSpriteBlock extends BaseEntityBlock implements GlueBlock {
 
-    public static final MapCodec<TestAdditiveSpriteBlock> CODEC = simpleCodec(TestAdditiveSpriteBlock::new);
-
     public TestAdditiveSpriteBlock(Properties properties) {
         super(properties);
-    }
-
-    @Override
-    protected MapCodec<? extends BaseEntityBlock> codec() {
-        return CODEC;
     }
 
     @Override

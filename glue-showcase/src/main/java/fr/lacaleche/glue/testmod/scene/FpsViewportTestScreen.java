@@ -7,13 +7,15 @@ import fr.lacaleche.glue.client.ui.UiLabel;
 import fr.lacaleche.glue.client.ui.UiRowList;
 import fr.lacaleche.glue.client.viewport.AbstractViewportScreen;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.client.renderer.LightTexture;
-import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.entity.EntityRenderDispatcher;
+import net.minecraft.client.renderer.entity.state.EntityRenderState;
+import net.minecraft.client.renderer.state.level.CameraRenderState;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
+import net.minecraft.util.LightCoordsUtil;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
 
@@ -29,7 +31,7 @@ public final class FpsViewportTestScreen extends AbstractViewportScreen<FpsCamer
     private UiRowList panel;
 
     public FpsViewportTestScreen() {
-        this(Minecraft.getInstance().screen);
+        this(Minecraft.getInstance().gui.screen());
     }
 
     public FpsViewportTestScreen(Screen parent) {
@@ -38,8 +40,8 @@ public final class FpsViewportTestScreen extends AbstractViewportScreen<FpsCamer
         this.renderer = new BlockSceneRenderer() {
             @Override
             protected void renderExtras(Minecraft client, PoseStack matrices, BlockPos center,
-                                        MultiBufferSource.BufferSource buffers) {
-                FpsViewportTestScreen.this.renderEntities(client, matrices, center, buffers);
+                                        SubmitNodeCollector collector) {
+                FpsViewportTestScreen.this.renderEntities(client, matrices, center, collector);
             }
         };
         this.renderer.setCenterPos(SceneTestAnchor.aroundPlayer(Minecraft.getInstance()));
@@ -50,7 +52,7 @@ public final class FpsViewportTestScreen extends AbstractViewportScreen<FpsCamer
         this.panel = this.addRenderableWidget(ScenePanel.create(this.width, this.height, rows -> {
             rows.section(Component.literal("Camera"));
             this.label(rows, "Position", "Where the camera is, from the scene's centre block.", () -> {
-                Vec3 position = this.cameraController.getPosition();
+                Vec3 position = this.cameraController.position();
                 return String.format(Locale.ROOT, "%.1f, %.1f, %.1f", position.x, position.y, position.z);
             });
             this.label(rows, "Speed", "Blocks per tick. The wheel changes it; Ctrl flies faster.",
@@ -73,9 +75,10 @@ public final class FpsViewportTestScreen extends AbstractViewportScreen<FpsCamer
     }
 
     private void renderEntities(Minecraft client, PoseStack matrices, BlockPos center,
-                                MultiBufferSource.BufferSource buffers) {
+                                SubmitNodeCollector collector) {
         if (client.level == null) return;
         EntityRenderDispatcher dispatcher = client.getEntityRenderDispatcher();
+        CameraRenderState camera = client.gameRenderer.gameRenderState().levelRenderState.cameraRenderState;
         int halfX = this.renderer.getHalfExtentX() + 1;
         int halfZ = this.renderer.getHalfExtentZ() + 1;
         for (Entity entity : client.level.entitiesForRendering()) {
@@ -85,13 +88,14 @@ public final class FpsViewportTestScreen extends AbstractViewportScreen<FpsCamer
             double z = entity.getZ() - center.getZ();
             if (Math.abs(x) > halfX || Math.abs(z) > halfZ) continue;
             if (y < this.renderer.getMinY() - 1 || y > this.renderer.getMaxY() + 2) continue;
-            dispatcher.render(entity, x, y, z, this.partialTick, matrices, buffers, LightTexture.FULL_BRIGHT);
+            EntityRenderState state = dispatcher.extractEntity(entity, this.partialTick);
+            state.lightCoords = LightCoordsUtil.FULL_BRIGHT;
+            dispatcher.submit(state, camera, x, y, z, matrices, collector);
         }
-        buffers.endBatch();
     }
 
     @Override
-    protected void renderHud(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+    protected void renderHud(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
         String controls = this.isCapturing()
                 ? "WASD: Fly | Space/Shift: Up/down | Ctrl: Fast | Esc: Release"
                 : "LMB: Capture | RMB: Pan | Wheel: Speed | Esc: Back";
@@ -100,7 +104,7 @@ public final class FpsViewportTestScreen extends AbstractViewportScreen<FpsCamer
 
     @Override
     public void onClose() {
-        this.minecraft.setScreen(this.parent);
+        this.minecraft.gui.setScreen(this.parent);
     }
 
     @Override

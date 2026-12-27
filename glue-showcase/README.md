@@ -17,8 +17,8 @@ synced content — blocks, items, data components, block entities, creative tab;
 | Sodium | `runClientSodium` | `clientTestSodium` |
 | Iris + Sodium | `runClientIris` | `clientTestIris` |
 
-Interactive clients share `../.run/client` relative to the repository root; the dedicated server
-uses `../.run/server`. Their options, worlds and shaderpacks are ordinary Minecraft profile files.
+Interactive clients share `../.run/client-26.3` relative to the repository root; the dedicated server
+uses `../.run/server-26.3`. Their options, worlds and shaderpacks are ordinary Minecraft profile files.
 Client tests instead own isolated directories under `glue-showcase/build/run/<task-name>`.
 The rendering stack is chosen by the task, not a project-wide property. No periodic screenshot job
 is installed during normal play: use the showcase commands, F2, or an explicit test scenario.
@@ -47,7 +47,7 @@ world over the full 20-block ray. The showcase also adds its own page and a text
 | `ItemsRegistry` (block items + custom item) | `registries/TestItems.java` |
 | `ItemGroupsRegistry` (creative tab) | `registries/TestItemGroups.java` |
 | `BlockEntitiesRegistry` | `registries/TestBlockEntities.java` |
-| `BlocksRendererRegistry` (cutout layer) | `registries/TestBlocksRenderer.java` |
+| `BlocksRendererRegistry` (block tint) | `registries/TestBlocksRenderer.java` |
 | `DataComponentTypesRegistry` + `TransformationComponent` | `registries/TestDataComponents.java`, `items/TestComponentItem.java` |
 | `KeybindingsRegistry` | `registries/TestKeybinds.java` |
 | `CoreShaderRegistry` (`GluePipeline`) | `registries/TestShaders.java` |
@@ -57,7 +57,7 @@ world over the full 20-block ray. The showcase also adds its own page and a text
 | `BlockShapeProvider` (shapes generated from models) | `datagen/ShowcaseBlockShapes.java`, `blocks/demo/TestShapeBlock.java`, `blocks/demo/TestChairBlock.java`, `blocks/demo/TestStoveBlock.java` |
 | `IHaveBigOutline` (oversized selection box) | `TestOutlineBlock`, `TestShaderBlock`, `TestSpinningBlock` |
 | `GlueTransformStack` (fluent transforms) | `render/block/entity/TestOutlineBlockEntityRenderer.java` (basic), `TestSpinningBlockEntityRenderer.java` (advanced `then()`) |
-| `GluePipeline` + `ShadedBufferSource` (entity shader capture) | `TestShaderBlockEntityRenderer.java`, `TestAdditiveSpriteBlockEntityRenderer.java` |
+| `GluePipeline` + `ShadedBufferSource` (geometry over the finished world) | `TestShaderBlockEntityRenderer.java`, `TestAdditiveSpriteBlockEntityRenderer.java` |
 | `Bloom` (halo around emitted light) | `TestAdditiveSpriteBlockEntityRenderer.java` |
 | Data-driven `GluePipeline` loading | `AdditiveSpriteRenderer.java` (+ `glue/pipelines/*.json`) |
 | Cycling all registered pipelines | `render/TestShaderPipelines.java` (used by the shader block) |
@@ -123,8 +123,10 @@ Select one or more discovered tests by short name, class name, or wildcard:
 | Selection | Coverage / prerequisites |
 |---|---|
 | `inventory` | Real inventory input, client/server synchronization, resize and stale handles. |
+| `ui` | The developer menu on the title screen and in a world, its pages and widgets driven through real input, and a panel screen beside the running world. |
 | `scenes` | Orbit/FPS/gizmo previews opened as `/showcase scene` opens them, their controls, undo/redo and target disposal, and a gizmo dragged in a preview and in the world. |
 | `shapes` | Every state of `test_shape` gets its generated outline and collision, on the server and the client; the Occamod chair's sixteen turns and the stove's separate collision follow their models. |
+| `demo-blocks` | The demo blocks drawn through Glue's pipelines, once per pipeline of the shader block. |
 | `viewport-sky` | Full-window and inset sky views, day/night and Nether; Iris optional. |
 | `film` | A half orbit and a crane up, filmed to `films/showcase.mp4` in the run directory; needs ffmpeg. |
 | `native-dialogs` | Human-assisted: cancel the open/save/folder OS dialogs. |
@@ -142,7 +144,7 @@ selected tests sequentially and stops on the first failure. `WorldClientTest` ca
 and closes the world; rendering scenarios clean up viewport state in `finally` blocks.
 See the [helper guide](../glue-gametest/README.md) for API, registration and assertion semantics.
 
-`auto` (the default) selects the first three scenarios in the table. The film and native-dialog tests use
+`auto` (the default) selects every scenario in the table but the last two. The film and native-dialog tests use
 `@ClientTestSpec(explicitOnly = true)` and require explicit selection.
 `all` or `*` includes them as well. An unknown or ambiguous selector fails before the game launches;
 use the full binary class name from `listClientTests` to disambiguate a short name.
@@ -153,7 +155,7 @@ use the full binary class name from `listClientTests` to disambiguate a short na
 |---|---|---|
 | `test_outline` | data-driven outline, `GlueVoxelShape`, transform stack | `TickingBlockEntity` |
 | `test_spinning` | animated orbit rendering via transform stack | `TickingBlockEntity` |
-| `test_shader`  | cycle an item through every `GluePipeline` (right-click) | `TestShaderBlockEntity` (stateful) |
+| `test_shader`  | an item's texture on a quad, cycling through every `GluePipeline` (right-click) | `TestShaderBlockEntity` (stateful) |
 | `test_additive_sprite` | overlapping additive sprites without depth write | `TestAdditiveSpriteBlockEntity` |
 | `test_shape`   | outline and collision generated from its four models, per facing (right-click cycles) | — (no entity) |
 | `test_chair`   | Occamod's chair, placed in sixteen directions, its outline voxelized between quarter turns | `TickingBlockEntity` |

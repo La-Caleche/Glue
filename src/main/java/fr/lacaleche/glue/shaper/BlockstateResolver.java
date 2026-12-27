@@ -3,9 +3,8 @@ package fr.lacaleche.glue.shaper;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
-import com.mojang.math.OctahedralGroup;
 import com.mojang.math.Quadrant;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.util.GsonHelper;
 import org.joml.Matrix4f;
 
@@ -102,7 +101,7 @@ final class BlockstateResolver {
                 ? GsonHelper.convertToJsonObject(element.getAsJsonArray().get(0), "model")
                 : GsonHelper.convertToJsonObject(element, "model");
         return new Placement(
-                ResourceLocation.parse(GsonHelper.getAsString(model, "model")),
+                Identifier.parse(GsonHelper.getAsString(model, "model")),
                 quadrant(GsonHelper.getAsInt(model, "x", 0), context),
                 quadrant(GsonHelper.getAsInt(model, "y", 0), context));
     }
@@ -118,11 +117,11 @@ final class BlockstateResolver {
     }
 
     /** One model drawn for a state, with its blockstate rotation. */
-    record Placement(ResourceLocation model, Quadrant x, Quadrant y) {
+    record Placement(Identifier model, Quadrant x, Quadrant y) {
 
         /** The rotation the game bakes into the model, about the origin; see {@link ShapeGeometry#aboutCentre}. */
         Matrix4f rotation() {
-            return new Matrix4f(OctahedralGroup.fromXYAngles(this.x, this.y).transformation());
+            return new Matrix4f(Quadrant.fromXYAngles(this.x, this.y).transformation());
         }
     }
 }

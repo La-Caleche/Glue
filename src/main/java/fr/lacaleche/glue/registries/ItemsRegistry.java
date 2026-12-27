@@ -4,7 +4,7 @@ import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.block.Block;
@@ -17,7 +17,7 @@ public class ItemsRegistry extends GlueRegistry {
         super(modId);
     }
 
-    public ItemsRegistry(String modId, Function<String, ResourceLocation> idFunction) {
+    public ItemsRegistry(String modId, Function<String, Identifier> idFunction) {
         super(modId, idFunction);
     }
 
@@ -26,7 +26,7 @@ public class ItemsRegistry extends GlueRegistry {
         return Registry.register(BuiltInRegistries.ITEM, itemKey, item);
     }
 
-    public <T extends Item> T register(ResourceLocation resourceLocation, Function<Item.Properties, T> factory,
+    public <T extends Item> T register(Identifier resourceLocation, Function<Item.Properties, T> factory,
                          Item.Properties settings) {
         final ResourceKey<Item> itemKey = ResourceKey.create(Registries.ITEM, resourceLocation);
         T item = factory.apply(settings.setId(itemKey));
@@ -34,12 +34,12 @@ public class ItemsRegistry extends GlueRegistry {
     }
 
     public <T extends Item> T register(String name, Function<Item.Properties, T> factory, Item.Properties settings) {
-        final ResourceLocation identifier = this.id(name);
+        final Identifier identifier = this.id(name);
         return register(identifier, factory, settings);
     }
 
     public Item register(Block block, Item.Properties settings) {
-        final ResourceLocation identifier = this.id(BuiltInRegistries.BLOCK.getKey(block).getPath());
+        final Identifier identifier = this.id(BuiltInRegistries.BLOCK.getKey(block).getPath());
         return register(identifier, properties -> new BlockItem(block, properties), settings);
     }
 

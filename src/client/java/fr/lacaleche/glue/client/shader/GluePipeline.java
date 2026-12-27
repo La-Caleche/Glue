@@ -1,32 +1,37 @@
 package fr.lacaleche.glue.client.shader;
 
-import com.mojang.blaze3d.pipeline.BlendFunction;
-import com.mojang.blaze3d.pipeline.RenderPipeline;
-import com.mojang.blaze3d.platform.DepthTestFunction;
-import com.mojang.blaze3d.shaders.UniformType;
-import com.mojang.blaze3d.vertex.ByteBufferBuilder;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
-import com.mojang.blaze3d.vertex.VertexFormat;
-import fr.lacaleche.glue.client.shader.internal.CaptureClass;
-import fr.lacaleche.glue.client.shader.internal.RenderPassBinders;
+import com.mojang.renderpearl.api.GpuFormat;
+import com.mojang.renderpearl.api.pipeline.BindGroupLayout;
+import com.mojang.renderpearl.api.pipeline.BlendFunction;
+import com.mojang.renderpearl.api.pipeline.ColorTargetState;
+import com.mojang.renderpearl.api.pipeline.CompareOp;
+import com.mojang.renderpearl.api.pipeline.CompiledRenderPipeline;
+import com.mojang.renderpearl.api.pipeline.DepthStencilState;
+import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
+import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+import com.mojang.renderpearl.api.pipeline.UniformType;
+import com.mojang.renderpearl.api.vertex.VertexFormat;
+import fr.lacaleche.glue.client.events.RenderEvents;
+import fr.lacaleche.glue.client.shader.internal.RuntimeCompile;
 import fr.lacaleche.glue.client.shader.internal.RuntimePipelines;
 import fr.lacaleche.glue.compat.RenderCompat;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 import net.minecraft.client.renderer.RenderPipelines;
-import net.minecraft.client.renderer.RenderStateShard;
-import net.minecraft.client.renderer.RenderType;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.client.renderer.rendertype.RenderSetup;
+import net.minecraft.client.renderer.rendertype.RenderType;
+import net.minecraft.resources.Identifier;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
-import java.util.Set;
-import java.util.function.Function;
+import java.util.Optional;
+import java.util.function.Consumer;
 
 /**
  * Wraps a {@link RenderPipeline} and provides factory methods for the three
@@ -36,46 +41,43 @@ import java.util.function.Function;
  * full control. All factories delegate to {@link Builder} — a single code path
  * for construction.</p>
  *
- * <p>To draw geometry through this pipeline, call {@link #wrap()} to get a
- * {@link ShadedBufferSource}, then pass it as the {@link net.minecraft.client.renderer.MultiBufferSource}
- * to your renderer.</p>
+ * <p>Two ways to draw with it in the world:</p>
+ * <ul>
+ *   <li>Opaque or cut out geometry is submitted from its renderer, and takes its place among the world's:
+ *       {@code collector.submitCustomGeometry(pose, pipeline.renderType(texture), ...)}. Under a shader pack the
+ *       pack gives it its look: it is drawn by the pack's program that {@link Builder#irisProgram} names, not by
+ *       this pipeline's shaders, and casts no shadow.</li>
+ *   <li>Geometry that blends, reads the scene, or must keep its own look under a pack goes through {@link #wrap()},
+ *       once the world is drawn.</li>
+ * </ul>
  */
 @Environment(EnvType.CLIENT)
 public class GluePipeline {
 
     private static final int MAX_RENDER_TYPE_CACHE = 16;
+    static final String TEXTURE_SAMPLER = "Sampler0";
 
     private final String name;
     private final RenderPipeline pipeline;
-    private final CaptureClass captureClass;
     private final PipelineCategory category;
     private final boolean runtime;
 
-    /** RenderTypes from {@link #createRenderType}, each with a vertex buffer kept across wraps once drawn. */
-    private final Set<RenderType> ownedTypes = Collections.newSetFromMap(new IdentityHashMap<>());
-    private final Map<RenderType, ByteBufferBuilder> ownedBuffers = new IdentityHashMap<>();
+    /** What the types from {@link #createRenderType} bind of their own. */
+    private final Map<RenderType, RenderPassBinder> binders = new IdentityHashMap<>();
     private boolean released;
 
-    /**
-     * LRU cache: prefixed string key → RenderType. Keys are
-     * {@code "<flavor>#<texture>"} so the three category factories do not
-     * collide on the same texture, and so the custom-state factory can use
-     * arbitrary state keys (including characters not valid in a
-     * {@link ResourceLocation} path).
-     */
-    private final Map<String, RenderType> renderTypeCache =
+    /** The types this pipeline made last, by what they were asked for. */
+    private final Map<TypeKey, RenderType> renderTypeCache =
             new LinkedHashMap<>(MAX_RENDER_TYPE_CACHE, 0.75f, true) {
                 @Override
-                protected boolean removeEldestEntry(Map.Entry<String, RenderType> eldest) {
+                protected boolean removeEldestEntry(Map.Entry<TypeKey, RenderType> eldest) {
                     return size() > MAX_RENDER_TYPE_CACHE;
                 }
             };
 
-    private GluePipeline(String name, RenderPipeline pipeline, CaptureClass captureClass, PipelineCategory category,
-                         boolean runtime) {
+    private GluePipeline(String name, RenderPipeline pipeline, PipelineCategory category, boolean runtime) {
         this.name = name;
         this.pipeline = pipeline;
-        this.captureClass = captureClass;
         this.category = category;
         this.runtime = runtime;
     }
@@ -83,18 +85,18 @@ public class GluePipeline {
     /**
      * Entity pipeline with {@link BlendFunction#TRANSLUCENT} and {@code ENTITIES_TRANSLUCENT} Iris program.
      */
-    public static GluePipeline entity(ResourceLocation location,
-                                      ResourceLocation vertShader,
-                                      ResourceLocation fragShader) {
+    public static GluePipeline entity(Identifier location,
+                                      Identifier vertShader,
+                                      Identifier fragShader) {
         return entity(location, vertShader, fragShader, BlendFunction.TRANSLUCENT);
     }
 
     /**
      * Entity pipeline with a custom blend function and {@code ENTITIES_TRANSLUCENT} Iris program.
      */
-    public static GluePipeline entity(ResourceLocation location,
-                                      ResourceLocation vertShader,
-                                      ResourceLocation fragShader,
+    public static GluePipeline entity(Identifier location,
+                                      Identifier vertShader,
+                                      Identifier fragShader,
                                       BlendFunction blendFunction) {
         return builder(location, vertShader, fragShader)
                 .blend(blendFunction)
@@ -102,44 +104,25 @@ public class GluePipeline {
     }
 
     /**
-     * Entity pipeline with a fully custom Iris program name.
-     *
-     * @deprecated Use
-     * {@code builder(loc, vert, frag).blend(blend).irisProgram(program).build()}
-     * instead. This method will be removed in a future version.
-     */
-    @Deprecated(forRemoval = true)
-    public static GluePipeline entityCustom(ResourceLocation location,
-                                            ResourceLocation vertShader,
-                                            ResourceLocation fragShader,
-                                            BlendFunction blendFunction,
-                                            String irisProgram) {
-        return builder(location, vertShader, fragShader)
-                .blend(blendFunction)
-                .irisProgram(irisProgram)
-                .build();
-    }
-
-    /**
      * Block pipeline with {@link BlendFunction#TRANSLUCENT} and {@code TERRAIN} Iris program.
      */
-    public static GluePipeline block(ResourceLocation location,
-                                     ResourceLocation vertShader,
-                                     ResourceLocation fragShader) {
+    public static GluePipeline block(Identifier location,
+                                     Identifier vertShader,
+                                     Identifier fragShader) {
         return block(location, vertShader, fragShader, BlendFunction.TRANSLUCENT, "TERRAIN");
     }
 
     /**
      * Block pipeline with a custom blend function and Iris program.
      */
-    public static GluePipeline block(ResourceLocation location,
-                                     ResourceLocation vertShader,
-                                     ResourceLocation fragShader,
+    public static GluePipeline block(Identifier location,
+                                     Identifier vertShader,
+                                     Identifier fragShader,
                                      BlendFunction blendFunction,
                                      String irisProgram) {
         return builder(location, vertShader, fragShader)
                 .snippet(RenderPipelines.MATRICES_FOG_SNIPPET)
-                .vertexFormat(DefaultVertexFormat.BLOCK, VertexFormat.Mode.QUADS)
+                .vertexFormat(DefaultVertexFormat.BLOCK, PrimitiveTopology.QUADS)
                 .samplers("Sampler0", "Sampler2")
                 .noAlphaCutout()
                 .blend(blendFunction)
@@ -151,23 +134,23 @@ public class GluePipeline {
     /**
      * Particle pipeline with {@link BlendFunction#TRANSLUCENT} and {@code PARTICLES} Iris program.
      */
-    public static GluePipeline particle(ResourceLocation location,
-                                        ResourceLocation vertShader,
-                                        ResourceLocation fragShader) {
+    public static GluePipeline particle(Identifier location,
+                                        Identifier vertShader,
+                                        Identifier fragShader) {
         return particle(location, vertShader, fragShader, BlendFunction.TRANSLUCENT, "PARTICLES");
     }
 
     /**
      * Particle pipeline with a custom blend function and Iris program.
      */
-    public static GluePipeline particle(ResourceLocation location,
-                                        ResourceLocation vertShader,
-                                        ResourceLocation fragShader,
+    public static GluePipeline particle(Identifier location,
+                                        Identifier vertShader,
+                                        Identifier fragShader,
                                         BlendFunction blendFunction,
                                         String irisProgram) {
         return builder(location, vertShader, fragShader)
                 .snippet(RenderPipelines.MATRICES_FOG_SNIPPET)
-                .vertexFormat(DefaultVertexFormat.PARTICLE, VertexFormat.Mode.QUADS)
+                .vertexFormat(DefaultVertexFormat.PARTICLE, PrimitiveTopology.QUADS)
                 .samplers("Sampler0", "Sampler2")
                 .noAlphaCutout()
                 .blend(blendFunction)
@@ -181,7 +164,7 @@ public class GluePipeline {
      * Defaults match the entity preset:
      * <ul>
      *   <li>Snippet: {@code MATRICES_FOG_LIGHT_DIR_SNIPPET}</li>
-     *   <li>Vertex format: {@code NEW_ENTITY / QUADS}</li>
+     *   <li>Vertex format: {@code ENTITY / QUADS}</li>
      *   <li>Blend: {@code TRANSLUCENT}</li>
      *   <li>Samplers: {@code Sampler0, Sampler1, Sampler2}</li>
      *   <li>Alpha cutout: {@code 0.1}</li>
@@ -190,9 +173,9 @@ public class GluePipeline {
      *   <li>Category: {@code ENTITY}</li>
      * </ul>
      */
-    public static Builder builder(ResourceLocation location,
-                                  ResourceLocation vertShader,
-                                  ResourceLocation fragShader) {
+    public static Builder builder(Identifier location,
+                                  Identifier vertShader,
+                                  Identifier fragShader) {
         return new Builder(location, vertShader, fragShader);
     }
 
@@ -200,7 +183,7 @@ public class GluePipeline {
      * Creates a {@link Builder} for a pipeline whose GLSL is text in memory rather than resources, finished
      * with {@link Builder#buildRuntime}. Same defaults as {@link #builder}.
      */
-    public static Builder runtimeBuilder(ResourceLocation location) {
+    public static Builder runtimeBuilder(Identifier location) {
         return new Builder(location, null, null);
     }
 
@@ -214,16 +197,17 @@ public class GluePipeline {
 
     /** Whether this pipeline uses additive blending ({@code LIGHTNING} or {@code ADDITIVE}). */
     public boolean isAdditive() {
-        return captureClass == CaptureClass.ADDITIVE;
-    }
-
-    /** How a capture of this pipeline's blend is cleared and composited, read from its {@link BlendFunction}. */
-    public CaptureClass captureClass() {
-        return captureClass;
+        for (ColorTargetState target : pipeline.getColorTargetStates()) {
+            if (target == null || target.blendFunction().isEmpty()) continue;
+            BlendFunction blend = target.blendFunction().get();
+            return blend.equals(BlendFunction.LIGHTNING) || blend.equals(BlendFunction.ADDITIVE);
+        }
+        return false;
     }
 
     public boolean writesDepth() {
-        return pipeline.isWriteDepth();
+        DepthStencilState depth = pipeline.getDepthStencilState();
+        return depth != null && depth.writeDepth();
     }
 
     public PipelineCategory getCategory() {
@@ -236,9 +220,8 @@ public class GluePipeline {
     }
 
     /**
-     * Deletes a runtime pipeline's program and shaders and the vertex buffers of its
-     * {@linkplain #createRenderType owned RenderTypes}. Call it on the render thread, outside any wrap,
-     * once nothing draws through it. A second call does nothing.
+     * Frees a runtime pipeline's program. Call it on the render thread, outside any wrap, once nothing draws
+     * through it. A second call does nothing.
      *
      * @throws IllegalStateException for a pipeline built from resources, which the resource reload owns
      */
@@ -248,68 +231,41 @@ public class GluePipeline {
         if (released) return;
 
         released = true;
-        for (RenderType type : List.copyOf(ownedTypes))
-            releaseRenderType(type);
-        RuntimePipelines.release(this);
+        binders.clear();
+        RuntimePipelines.release(pipeline);
     }
 
     /**
-     * A {@link RenderType} of this pipeline that the caller owns: outside the LRU of {@link #renderType},
-     * kept by {@link ShadedBufferSource} instead of swapped, drawn from a vertex buffer the pipeline keeps
-     * across wraps. Its composite state is the category default for {@code texture}. On a pipeline built
-     * from resources nothing releases it for the caller: free it with {@link #releaseRenderType}.
+     * A {@link RenderType} of this pipeline that the caller owns, outside the cache of {@link #renderType}, with the
+     * same state as {@link #renderType(Identifier)}. The pipeline keeps its {@code binder} until the caller frees it
+     * with {@link #releaseRenderType}, or a runtime pipeline is {@linkplain #release() released}.
      *
-     * @param stateKey names the type in debug output
-     * @param binder   binds the type's own uniforms and samplers on each draw, after vanilla's samplers; may be null
+     * @param label    names the type in debug output
+     * @param binder   binds the type's own uniforms and textures on each draw of a wrap; may be null
      */
-    public RenderType createRenderType(ResourceLocation texture, String stateKey, @Nullable RenderPassBinder binder) {
-        RenderType type = RenderType.create("glue_" + name + "_" + stateKey,
-                GlueConstants.DEFAULT_BUFFER_SIZE, false, true, pipeline, defaultState(texture, category == PipelineCategory.ENTITY));
-        ownedTypes.add(type);
-        if (binder != null)
-            RenderPassBinders.register(type, binder);
+    public RenderType createRenderType(Identifier texture, String label, @Nullable RenderPassBinder binder) {
+        RenderType type = create(label, categorySetup(texture, category));
+        if (binder != null) binders.put(type, binder);
         return type;
     }
 
     /** Frees what {@link #createRenderType} made; the type must not be drawn again. */
     public void releaseRenderType(RenderType type) {
-        if (!ownedTypes.remove(type)) return;
-        RenderPassBinders.unregister(type);
-        ByteBufferBuilder buffer = ownedBuffers.remove(type);
-        if (buffer != null)
-            buffer.close();
+        binders.remove(type);
     }
 
-    boolean ownsRenderType(RenderType type) {
-        return ownedTypes.contains(type);
-    }
-
-    ByteBufferBuilder ownedBuffer(RenderType type) {
-        return ownedBuffers.computeIfAbsent(type, t -> new ByteBufferBuilder(t.bufferSize()));
-    }
-
-    /** A batch that failed may leave unbuilt vertices behind; the next draw starts from a fresh buffer. */
-    void dropOwnedBuffer(RenderType type) {
-        ByteBufferBuilder buffer = ownedBuffers.remove(type);
-        if (buffer != null)
-            buffer.close();
-    }
-
-    /** The state of the category types: the texture and the lightmap, and the overlay for entities. */
-    private static RenderType.CompositeState defaultState(ResourceLocation texture, boolean overlay) {
-        RenderType.CompositeState.CompositeStateBuilder state = RenderType.CompositeState.builder()
-                .setTextureState(new RenderStateShard.TextureStateShard(texture, false))
-                .setLightmapState(RenderStateShard.LIGHTMAP);
-        if (overlay)
-            state.setOverlayState(RenderStateShard.OVERLAY);
-        return state.createCompositeState(false);
+    @Nullable RenderPassBinder binder(RenderType type) {
+        return binders.get(type);
     }
 
     /**
      * Returns the standard {@link RenderType} for this pipeline, dispatched by category.
      * Results are cached per texture in an LRU cache (max {@value MAX_RENDER_TYPE_CACHE} entries).
+     *
+     * <p>Submitted to the game, a type is drawn by the shader pack's program when there is a pack, and through this
+     * pipeline's shaders otherwise. {@link #wrap()} always draws through these shaders.</p>
      */
-    public RenderType renderType(ResourceLocation texture) {
+    public RenderType renderType(Identifier texture) {
         return switch (category) {
             case ENTITY -> entityType(texture);
             case BLOCK -> blockType(texture);
@@ -318,87 +274,118 @@ public class GluePipeline {
     }
 
     /**
-     * Returns a {@link RenderType} for this pipeline with a fully customized composite state.
-     *
-     * <p>Use this when you need non-default render state (e.g. no lightmap for fullbright sprites,
-     * no overlay) without bypassing the LRU cache. The {@code stateKey} is a stable
-     * identifier for the customization variant (e.g. {@code "fullbright"}) and forms part
-     * of the cache key.</p>
+     * Returns a {@link RenderType} for this pipeline whose state {@code customization} completes, such as one
+     * without a lightmap for fullbright sprites. The {@code stateKey} is a stable name for that customization, and
+     * part of the cache key.
      *
      * <pre>{@code
-     * RenderType rt = pipeline.renderType(SPRITE_TEXTURE, "fullbright", texture ->
-     *     RenderType.CompositeState.builder()
-     *         .setTextureState(new RenderStateShard.TextureStateShard(texture, false))
-     *         .setLightmapState(RenderStateShard.NO_LIGHTMAP)
-     *         .createCompositeState(false));
+     * RenderType lit = pipeline.renderType(SPRITE_TEXTURE, "lit", RenderSetup.RenderSetupBuilder::useLightmap);
      * }</pre>
      *
-     * @param texture      texture to bind
-     * @param stateKey     stable string key for this customization variant
-     * @param stateFactory function that receives the texture and returns a {@link RenderType.CompositeState}
+     * <p>Submitted to the game, it is drawn as {@link #renderType(Identifier)} says. A type that blends must not be:
+     * under improved transparency the game asks for pipelines a Glue type does not have, and throws. Draw it through
+     * {@link #wrap()}.</p>
+     *
+     * @param texture       texture to bind as {@code Sampler0}, when the pipeline declares it
+     * @param stateKey      stable string key for this customization
+     * @param customization completes the state, which holds the pipeline and the texture
      */
-    public RenderType renderType(ResourceLocation texture, String stateKey,
-                                 Function<ResourceLocation, RenderType.CompositeState> stateFactory) {
-        return renderType(texture, stateKey, true, stateFactory);
+    public RenderType renderType(Identifier texture, String stateKey,
+                                 Consumer<RenderSetup.RenderSetupBuilder> customization) {
+        return renderType(texture, stateKey, true, customization);
     }
 
     /**
-     * Variant of {@link #renderType(ResourceLocation, String, Function)} with control over
-     * quad sorting.
+     * Variant of {@link #renderType(Identifier, String, Consumer)} with control over quad sorting.
      *
-     * <p>{@code sortOnUpload} makes {@code BufferSource.endBatch} re-sort every quad
-     * back-to-front from the projection origin. That is what translucency wants on the
-     * camera path, but it silently OVERRIDES any submission order the caller arranged.
-     * Pass {@code false} when the pass depends on its own draw order &mdash; e.g. the
-     * shadow tint bake, which draws panes front-to-back from the light so the depth test
-     * keeps only the nearest one per texel.</p>
+     * <p>{@code sortOnUpload} has every quad of a batch sorted back to front from the projection's origin. That is
+     * what translucency wants on the camera path, but it silently OVERRIDES any submission order the caller arranged.
+     * Pass {@code false} when the pass depends on its own draw order &mdash; e.g. the shadow tint bake, which draws
+     * panes front-to-back from the light so the depth test keeps only the nearest one per texel. Only quads are
+     * sorted, whatever is passed.</p>
      */
-    public RenderType renderType(ResourceLocation texture, String stateKey, boolean sortOnUpload,
-                                 Function<ResourceLocation, RenderType.CompositeState> stateFactory) {
-        String cacheKey = "custom#" + stateKey + "#" + sortOnUpload + "#" + texture;
-        return renderTypeCache.computeIfAbsent(cacheKey, k ->
-                RenderType.create(
-                        "glue_" + name + "_" + stateKey,
-                        GlueConstants.DEFAULT_BUFFER_SIZE,
-                        false, sortOnUpload, pipeline,
-                        stateFactory.apply(texture)));
+    public RenderType renderType(Identifier texture, String stateKey, boolean sortOnUpload,
+                                 Consumer<RenderSetup.RenderSetupBuilder> customization) {
+        return renderTypeCache.computeIfAbsent(new TypeKey(null, stateKey, sortOnUpload, texture), key -> {
+            RenderSetup.RenderSetupBuilder setup = setup(texture, sortOnUpload);
+            customization.accept(setup);
+            return create(stateKey, setup);
+        });
     }
 
     /**
      * Entity-category {@link RenderType} with lightmap and overlay state.
      */
-    public RenderType entityType(ResourceLocation texture) {
-        return renderTypeCache.computeIfAbsent("entity#" + texture, k -> RenderType.create("glue_" + name + "_entity",
-                GlueConstants.DEFAULT_BUFFER_SIZE, false, true, pipeline, defaultState(texture, true)));
+    public RenderType entityType(Identifier texture) {
+        return categoryType(texture, PipelineCategory.ENTITY);
     }
 
     /**
      * Block-category {@link RenderType} with lightmap state.
      */
-    public RenderType blockType(ResourceLocation texture) {
-        return renderTypeCache.computeIfAbsent("block#" + texture, k -> RenderType.create("glue_" + name + "_block",
-                GlueConstants.DEFAULT_BUFFER_SIZE, false, true, pipeline, defaultState(texture, false)));
+    public RenderType blockType(Identifier texture) {
+        return categoryType(texture, PipelineCategory.BLOCK);
     }
 
     /**
      * Particle-category {@link RenderType} with lightmap state.
      */
-    public RenderType particleType(ResourceLocation texture) {
-        return renderTypeCache.computeIfAbsent("particle#" + texture, k -> RenderType.create("glue_" + name + "_particle",
-                GlueConstants.DEFAULT_BUFFER_SIZE, false, true, pipeline, defaultState(texture, false)));
+    public RenderType particleType(Identifier texture) {
+        return categoryType(texture, PipelineCategory.PARTICLE);
+    }
+
+    private RenderType categoryType(Identifier texture, PipelineCategory category) {
+        return renderTypeCache.computeIfAbsent(new TypeKey(category, "", true, texture),
+                key -> create(category.name().toLowerCase(Locale.ROOT), categorySetup(texture, category)));
+    }
+
+    /** The state of the category types: the texture and the lightmap, and the overlay for entities. */
+    private RenderSetup.RenderSetupBuilder categorySetup(Identifier texture, PipelineCategory category) {
+        RenderSetup.RenderSetupBuilder setup = setup(texture, true).useLightmap();
+        return category == PipelineCategory.ENTITY ? setup.useOverlay() : setup;
+    }
+
+    private RenderSetup.RenderSetupBuilder setup(Identifier texture, boolean sortOnUpload) {
+        RenderSetup.RenderSetupBuilder setup = RenderSetup.builder(pipeline);
+        if (samplesTexture()) setup.withTexture(TEXTURE_SAMPLER, texture);
+        if (sortOnUpload && pipeline.getPrimitiveTopology() == PrimitiveTopology.QUADS) setup.sortOnUpload();
+        return setup;
+    }
+
+    private RenderType create(String stateKey, RenderSetup.RenderSetupBuilder setup) {
+        return RenderType.create("glue_" + name + "_" + stateKey, setup.createRenderSetup());
+    }
+
+    /** @param category what a category type was asked for, null for a type its caller customized */
+    private record TypeKey(@Nullable PipelineCategory category, String stateKey, boolean sorted, Identifier texture) {
+    }
+
+    private boolean samplesTexture() {
+        return BindGroupLayout.flattenUniforms(pipeline.getBindGroupLayouts()).stream()
+                .anyMatch(uniform -> uniform.name().equals(TEXTURE_SAMPLER));
     }
 
     /**
-     * Creates a {@link ShadedBufferSource} backed by this pipeline.
-     * Use inside a try-with-resources block.
+     * Draws through this pipeline until it is closed, in a try-with-resources block:
+     * <ul>
+     *   <li>while {@link RenderEvents#WORLD_COMPOSITED} fires, onto the finished world, tested against its depth.
+     *       A pipeline that writes depth writes it into the scene, under a shader pack too, where what draws after
+     *       it reads it;</li>
+     *   <li>inside an {@link fr.lacaleche.glue.client.render.scene.AbstractSceneRenderer}, into the scene's
+     *       target.</li>
+     * </ul>
+     *
+     * @throws IllegalStateException anywhere else, where there is nothing to draw on
      */
     public ShadedBufferSource wrap() {
         return new ShadedBufferSource(this);
     }
 
     /**
-     * Creates a {@link ShadedBufferSource} that captures to an isolated FBO.
-     * Use when post-effects need the captured result before compositing.
+     * As {@link #wrap()}, but the world stays as it is: each batch clears and draws a target of its own, which
+     * {@link ShaderContext#getIsolatedTarget()} gives to a post effect. Not tested against the scene's depth.
+     *
+     * @throws IllegalStateException as {@link #wrap()}
      */
     public ShadedBufferSource wrapIsolated() {
         return new ShadedBufferSource(this, true);
@@ -406,7 +393,7 @@ public class GluePipeline {
 
     /**
      * The geometry category this pipeline targets.
-     * Determines which {@link RenderType} factory is used by {@link #renderType(ResourceLocation)}.
+     * Determines which {@link RenderType} factory is used by {@link #renderType(Identifier)}.
      */
     public enum PipelineCategory {
         ENTITY, BLOCK, PARTICLE
@@ -418,29 +405,30 @@ public class GluePipeline {
      */
     public static class Builder {
 
-        private final ResourceLocation location;
-        private final @Nullable ResourceLocation vertShader;
-        private final @Nullable ResourceLocation fragShader;
+        private final Identifier location;
+        private final @Nullable Identifier vertShader;
+        private final @Nullable Identifier fragShader;
 
         private RenderPipeline.Snippet snippet = RenderPipelines.MATRICES_FOG_LIGHT_DIR_SNIPPET;
-        private VertexFormat vertexFormat = DefaultVertexFormat.NEW_ENTITY;
-        private VertexFormat.Mode vertexMode = VertexFormat.Mode.QUADS;
+        private VertexFormat vertexFormat = DefaultVertexFormat.ENTITY;
+        private PrimitiveTopology topology = PrimitiveTopology.QUADS;
         private @Nullable BlendFunction blendFunction = BlendFunction.TRANSLUCENT;
         private boolean alphaCutoutEnabled = true;
         private float alphaCutout = 0.1f;
         private boolean cull = false;
         private boolean colorWrite = true;
         private boolean depthWrite = true;
-        private @Nullable DepthTestFunction depthTest = null;
+        private CompareOp depthTest = CompareOp.GREATER_THAN_OR_EQUAL;
         private float depthBiasScaleFactor = 0.0f;
         private float depthBiasConstant = 0.0f;
         private String irisProgram = "ENTITIES_TRANSLUCENT";
         private PipelineCategory category = PipelineCategory.ENTITY;
+        private List<GpuFormat> colorFormats = List.of(GpuFormat.RGBA8_UNORM);
         private List<String> samplers = new ArrayList<>(List.of("Sampler0", "Sampler1", "Sampler2"));
         private final Map<String, UniformType> uniforms = new LinkedHashMap<>();
 
-        private Builder(ResourceLocation location, @Nullable ResourceLocation vertShader,
-                        @Nullable ResourceLocation fragShader) {
+        private Builder(Identifier location, @Nullable Identifier vertShader,
+                        @Nullable Identifier fragShader) {
             this.location = location;
             this.vertShader = vertShader;
             this.fragShader = fragShader;
@@ -451,9 +439,9 @@ public class GluePipeline {
             return this;
         }
 
-        public Builder vertexFormat(VertexFormat format, VertexFormat.Mode mode) {
+        public Builder vertexFormat(VertexFormat format, PrimitiveTopology topology) {
             this.vertexFormat = format;
-            this.vertexMode = mode;
+            this.topology = topology;
             return this;
         }
 
@@ -469,6 +457,15 @@ public class GluePipeline {
 
         public Builder cull(boolean cull) {
             this.cull = cull;
+            return this;
+        }
+
+        /**
+         * The formats of the colour textures this pipeline draws into, in order; one {@code RGBA8_UNORM}, the
+         * game's own, unless set. The game refuses to draw it into textures of any other number or format.
+         */
+        public Builder colorFormats(GpuFormat... formats) {
+            this.colorFormats = List.of(formats);
             return this;
         }
 
@@ -491,16 +488,17 @@ public class GluePipeline {
         }
 
         /**
-         * Depth comparison function. Left at the pipeline default ({@code LEQUAL}) unless set.
+         * Depth comparison function, {@code GREATER_THAN_OR_EQUAL} unless set: depth is 1 at the near plane and
+         * 0 at the far one, so what is nearer has the greater depth.
          */
-        public Builder depthTest(DepthTestFunction depthTest) {
+        public Builder depthTest(CompareOp depthTest) {
             this.depthTest = depthTest;
             return this;
         }
 
         /**
-         * Polygon depth bias (glPolygonOffset). Negative values pull fragments toward the camera,
-         * so a coplanar re-render passes a {@code LEQUAL} test against the existing depth without
+         * Polygon depth bias (glPolygonOffset). Positive values pull fragments toward the camera,
+         * so a coplanar re-render passes the default test against the existing depth without
          * z-fighting -- the decal technique. Both default to 0 (no bias).
          */
         public Builder depthBias(float scaleFactor, float constant) {
@@ -568,10 +566,10 @@ public class GluePipeline {
         public GluePipeline build() {
             if (vertShader == null || fragShader == null)
                 throw new IllegalStateException("A runtime builder is finished with buildRuntime(ShaderSources)");
-            RenderPipeline pipeline = RenderPipelines.register(pipelineBuilder(location.getPath(), vertShader, fragShader).build());
+            RenderPipeline pipeline = RenderPipelines.register(pipeline(location.getPath(), vertShader, fragShader));
             RenderCompat.assignIrisProgram(pipeline, irisProgram);
 
-            return new GluePipeline(location.getPath(), pipeline, CaptureClass.of(blendFunction), category, false);
+            return new GluePipeline(location.getPath(), pipeline, category, false);
         }
 
         /**
@@ -587,7 +585,7 @@ public class GluePipeline {
         }
 
         /**
-         * As {@link #buildRuntime}, but the driver compiles in the background where it can: the caller
+         * As {@link #buildRuntime}, but in the background as far as the game allows: the caller
          * {@linkplain PendingRuntimePipeline#poll() polls} the result from later frames, and draws nothing
          * through it before.
          *
@@ -595,63 +593,52 @@ public class GluePipeline {
          */
         public PendingRuntimePipeline buildRuntimeAsync(ShaderSources sources) {
             RenderPipeline pipeline = runtimePipeline();
-            return new PendingRuntimePipeline(RuntimePipelines.start(pipeline, sources),
-                    log -> complete(pipeline, sources, log));
+            return new PendingRuntimePipeline(RuntimePipelines.compile(pipeline, sources),
+                    compile -> complete(pipeline, sources, compile));
         }
 
         private RenderPipeline runtimePipeline() {
             if (vertShader != null || fragShader != null)
                 throw new IllegalStateException("A builder with shader resources is finished with build()");
-            ResourceLocation shaderId = RuntimePipelines.nextShaderId(location);
-            return pipelineBuilder(shaderId.getPath(), shaderId, shaderId).build();
+            Identifier shaderId = RuntimePipelines.nextShaderId(location);
+            return pipeline(shaderId.getPath(), shaderId, shaderId);
         }
 
-        private RuntimePipelineResult complete(RenderPipeline pipeline, ShaderSources sources, @Nullable String log) {
-            if (log != null)
-                return new RuntimePipelineResult.Failed(log);
+        private RuntimePipelineResult complete(RenderPipeline pipeline, ShaderSources sources, RuntimeCompile compile) {
+            CompiledRenderPipeline compiled = compile.finish();
+            if (compiled == null) return new RuntimePipelineResult.Failed(compile.log());
+
             RenderCompat.assignIrisProgram(pipeline, irisProgram);
-
-            GluePipeline built = new GluePipeline(location.getPath(), pipeline, CaptureClass.of(blendFunction), category, true);
-            RuntimePipelines.register(built, sources);
-            return new RuntimePipelineResult.Compiled(built);
+            RuntimePipelines.register(pipeline, sources, compiled);
+            return new RuntimePipelineResult.Compiled(new GluePipeline(location.getPath(), pipeline, category, true));
         }
 
-        private RenderPipeline.Builder pipelineBuilder(String path, ResourceLocation vertex, ResourceLocation fragment) {
-            RenderPipeline.Builder pb = RenderPipeline.builder(snippet)
-                    .withLocation(ResourceLocation.fromNamespaceAndPath(location.getNamespace(), "pipeline/" + path))
+        private RenderPipeline pipeline(String path, Identifier vertex, Identifier fragment) {
+            RenderPipeline.Builder builder = RenderPipeline.builder(snippet)
+                    .withLocation(Identifier.fromNamespaceAndPath(location.getNamespace(), "pipeline/" + path))
                     .withVertexShader(vertex)
                     .withFragmentShader(fragment)
                     .withCull(cull)
-                    .withColorWrite(colorWrite)
-                    .withDepthWrite(depthWrite)
-                    .withVertexFormat(vertexFormat, vertexMode);
+                    .withDepthStencilState(new DepthStencilState(depthTest, depthWrite, depthBiasScaleFactor, depthBiasConstant))
+                    .withVertexBinding(0, vertexFormat)
+                    .withPrimitiveTopology(topology)
+                    .withBindGroupLayout(bindings());
 
-            if (depthTest != null) {
-                pb.withDepthTestFunction(depthTest);
-            }
+            int writeMask = colorWrite ? ColorTargetState.WRITE_ALL : ColorTargetState.WRITE_NONE;
+            for (int target = 0; target < colorFormats.size(); target++)
+                builder.withColorTargetState(target,
+                        new ColorTargetState(Optional.ofNullable(blendFunction), colorFormats.get(target), writeMask));
 
-            if (depthBiasScaleFactor != 0.0f || depthBiasConstant != 0.0f) {
-                pb.withDepthBias(depthBiasScaleFactor, depthBiasConstant);
-            }
+            if (alphaCutoutEnabled) builder.withShaderDefine("ALPHA_CUTOUT", alphaCutout);
+            return builder.build();
+        }
 
-            if (alphaCutoutEnabled) {
-                pb.withShaderDefine("ALPHA_CUTOUT", alphaCutout);
-            }
-
-            for (String sampler : samplers) {
-                pb.withSampler(sampler);
-            }
-
-            for (Map.Entry<String, UniformType> uniform : uniforms.entrySet()) {
-                pb.withUniform(uniform.getKey(), uniform.getValue());
-            }
-
-            if (blendFunction != null) {
-                pb.withBlend(blendFunction);
-            } else {
-                pb.withoutBlend();
-            }
-            return pb;
+        /** The samplers and uniforms the shaders read beyond the snippet's. */
+        private BindGroupLayout bindings() {
+            BindGroupLayout.Builder bindings = BindGroupLayout.builder();
+            for (String sampler : samplers) bindings.withUniform(sampler, UniformType.COMBINED_IMAGE_SAMPLER);
+            uniforms.forEach(bindings::withUniform);
+            return bindings.build();
         }
     }
 }

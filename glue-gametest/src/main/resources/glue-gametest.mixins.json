@@ -1,13 +1,12 @@
 {
   "package": "fr.lacaleche.glue.gametest.mixin",
   "required": true,
-  "compatibilityLevel": "JAVA_21",
+  "compatibilityLevel": "JAVA_25",
   "injectors": {
     "defaultRequire": 1
   },
   "client": [
     "CameraFilmMixin",
-    "GameRendererFilmMixin",
     "MinecraftFilmMixin"
   ]
 }

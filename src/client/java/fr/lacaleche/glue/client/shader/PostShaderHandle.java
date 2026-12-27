@@ -1,42 +1,38 @@
 package fr.lacaleche.glue.client.shader;
 
-import com.mojang.blaze3d.buffers.GpuBuffer;
 import com.mojang.blaze3d.buffers.Std140Builder;
 import com.mojang.blaze3d.framegraph.FrameGraphBuilder;
 import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.resource.GraphicsResourceAllocator;
 import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.renderpearl.api.buffers.GpuBuffer;
 import fr.lacaleche.glue.client.mixin.shader.post.PostChainAccessor;
 import fr.lacaleche.glue.client.mixin.shader.post.PostPassAccessor;
-import fr.lacaleche.glue.client.render.gl.SavedGlState;
-import fr.lacaleche.glue.client.utils.FramebufferHelper;
 import fr.lacaleche.glue.compat.RenderCompat;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.PostChain;
 import net.minecraft.client.renderer.PostPass;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import org.jetbrains.annotations.Nullable;
-import org.lwjgl.opengl.GL11;
-import org.lwjgl.opengl.GL30;
 import org.lwjgl.system.MemoryStack;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 
 @Environment(EnvType.CLIENT)
-public record PostShaderHandle(ResourceLocation id, Set<ResourceLocation> externalTargets) {
+public record PostShaderHandle(Identifier id, Set<Identifier> externalTargets) {
 
     private static final Logger LOGGER = LoggerFactory.getLogger("glue/shader");
     /**
      * Per-ID set of handles that have already logged a missing-chain warning this session.
      */
-    private static final Set<ResourceLocation> WARNED_IDS = ConcurrentHashMap.newKeySet();
+    private static final Set<Identifier> WARNED_IDS = ConcurrentHashMap.newKeySet();
 
     public PostShaderHandle {
         externalTargets = Set.copyOf(externalTargets);
@@ -47,13 +43,6 @@ public record PostShaderHandle(ResourceLocation id, Set<ResourceLocation> extern
      */
     public static void clearWarnings() {
         WARNED_IDS.clear();
-    }
-
-    private static void blitFramebuffer(int srcFbo, int dstFbo, int width, int height) {
-        GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, srcFbo);
-        GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, dstFbo);
-        GL30.glBlitFramebuffer(0, 0, width, height, 0, 0, width, height,
-                GL11.GL_COLOR_BUFFER_BIT, GL11.GL_NEAREST);
     }
 
     @Nullable
@@ -95,25 +84,8 @@ public record PostShaderHandle(ResourceLocation id, Set<ResourceLocation> extern
             return;
         }
 
-        SavedGlState state = SavedGlState.save();
-        try {
-            int mainFbo = FramebufferHelper.getFramebufferId(target);
-            boolean needsBlit = RenderCompat.isIrisShaderEnabled() && mainFbo >= 0 && mainFbo != state.drawFramebuffer();
-            int w = target.width;
-            int h = target.height;
-
-            if (needsBlit) {
-                blitFramebuffer(state.drawFramebuffer(), mainFbo, w, h);
-            }
-
-            RenderCompat.withIrisBypass(() -> chain.process(target, resourceAllocator));
-
-            if (needsBlit) {
-                blitFramebuffer(mainFbo, state.drawFramebuffer(), w, h);
-            }
-        } finally {
-            state.restore();
-        }
+        // A shader pack would send the chain's passes on the main target to its own targets.
+        RenderCompat.withIrisBypass(() -> chain.process(target, resourceAllocator));
     }
 
     public void addToFrame(FrameGraphBuilder frameGraphBuilder, int width, int height,

@@ -9,8 +9,9 @@ import fr.lacaleche.glue.client.render.outline.GlueOutlineRenderer;
 import fr.lacaleche.glue.math.Color;
 import fr.lacaleche.glue.shaper.PlacedGeometry;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.components.debug.DebugScreenEntries;
 import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
@@ -43,7 +44,7 @@ public class BlockRenderer {
     }
 
     public static boolean drawBlockOutline(Minecraft client, Level world, Vec3 camera, HitResult hitResult,
-                                           PoseStack matrices, MultiBufferSource buffers) {
+                                           PoseStack matrices, SubmitNodeCollector collector) {
         if (!(hitResult instanceof BlockHitResult target) || world == null || client.player == null)
             return false;
 
@@ -62,17 +63,17 @@ public class BlockRenderer {
         final GlueOutlineRenderer renderer = resolved != null ? resolved : GlueOutlineRenderers.BASE_OUTLINE;
 
         DebugEvents.BLOCK_OUTLINE.invoker().onRenderBlockOutline(client, world, pos, blockstate, camera, hitResult,
-                matrices, buffers);
+                matrices, collector);
 
         matrices.pushPose();
         try {
             matrices.translate(pos.getX() - camera.x, pos.getY() - camera.y, pos.getZ() - camera.z);
-            if (geometry != null) renderer.render(client, world, geometry, matrices, buffers, pos, camera, Color.BLACK);
-            else renderer.render(client, world, shape, matrices, buffers, pos, camera, Color.BLACK);
+            if (geometry != null) renderer.render(client, world, geometry, matrices, collector, pos, camera, Color.BLACK);
+            else renderer.render(client, world, shape, matrices, collector, pos, camera, Color.BLACK);
             // Hitboxes (F3+B) also show what the targeted block collides with.
-            if (client.getEntityRenderDispatcher().shouldRenderHitBoxes()) {
+            if (client.debugEntries.isCurrentlyEnabled(DebugScreenEntries.ENTITY_HITBOXES)) {
                 renderer.renderCollisionBox(client, world, blockstate.getCollisionShape(world, pos, CollisionContext.of(client.player)),
-                        matrices, buffers, Color.RED);
+                        matrices, collector, Color.RED);
             }
         } finally {
             matrices.popPose();

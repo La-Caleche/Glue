@@ -26,7 +26,7 @@ public final class FilmClientTest extends WorldClientTest {
         CameraPath film = orbit.then(CameraPath.move(orbit.at(orbit.seconds()), top, 2));
         try (FilmRecorder recorder = FilmRecorder.start(this.context, OUTPUT, 1280, 720, 30)) {
             recorder.aim(film.at(0));
-            this.world.getClientWorld().waitForChunksRender();
+            this.world.getConnection().waitForChunksRender();
             recorder.record(film);
             require(Math.abs(recorder.seconds() - film.seconds()) < 0.05, "Filmed " + recorder.seconds() + " s");
         }

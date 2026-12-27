@@ -28,13 +28,13 @@ public class TestBlocks {
                     .requiresCorrectToolForDrops().strength(1.5F, 6.0F));
 
     public static final Block TEST_SPINNING_BLOCK = REGISTRY.register("test_spinning", TestSpinningBlock::new,
-            BlockBehaviour.Properties.ofFullCopy(Blocks.AMETHYST_BLOCK).noOcclusion().isViewBlocking(Blocks::never));
+            BlockBehaviour.Properties.ofFullCopy(Blocks.AMETHYST_BLOCK).noOcclusion().isViewBlocking((state, level, pos, nearPlane) -> false));
 
     public static final Block TEST_SHADER_BLOCK = REGISTRY.register("test_shader", TestShaderBlock::new,
-            BlockBehaviour.Properties.ofFullCopy(Blocks.AMETHYST_BLOCK).noOcclusion().isViewBlocking(Blocks::never));
+            BlockBehaviour.Properties.ofFullCopy(Blocks.AMETHYST_BLOCK).noOcclusion().isViewBlocking((state, level, pos, nearPlane) -> false));
 
     public static final Block TEST_ADDITIVE_SPRITE_BLOCK = REGISTRY.register("test_additive_sprite", TestAdditiveSpriteBlock::new,
-            BlockBehaviour.Properties.ofFullCopy(Blocks.GLASS).noOcclusion().isViewBlocking(Blocks::never));
+            BlockBehaviour.Properties.ofFullCopy(Blocks.GLASS).noOcclusion().isViewBlocking((state, level, pos, nearPlane) -> false));
 
     public static final Block TEST_SHAPE_BLOCK = REGISTRY.register("test_shape", TestShapeBlock::new,
             BlockBehaviour.Properties.ofFullCopy(Blocks.STONE).noOcclusion());

@@ -1,5 +1,6 @@
 package fr.lacaleche.glue.testmod.scene;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import fr.lacaleche.glue.client.camera.OrbitCameraController;
 import fr.lacaleche.glue.client.render.gizmo.Gizmo;
 import fr.lacaleche.glue.client.render.gizmo.GizmoOperation;
@@ -13,14 +14,15 @@ import fr.lacaleche.glue.client.ui.UiRowList;
 import fr.lacaleche.glue.client.ui.UiToggle;
 import fr.lacaleche.glue.client.viewport.AbstractViewportScreen;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import org.joml.Matrix4f;
 import org.joml.Vector3d;
 import org.joml.Vector3f;
-import org.lwjgl.glfw.GLFW;
 
 import java.util.List;
 import java.util.Locale;
@@ -35,7 +37,7 @@ public final class GizmoTestScreen extends AbstractViewportScreen<OrbitCameraCon
     private UiRowList panel;
 
     public GizmoTestScreen() {
-        this(Minecraft.getInstance().screen);
+        this(Minecraft.getInstance().gui.screen());
     }
 
     public GizmoTestScreen(Screen parent) {
@@ -109,40 +111,40 @@ public final class GizmoTestScreen extends AbstractViewportScreen<OrbitCameraCon
     }
 
     @Override
-    public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
         if (this.cameraController.isDragging() || this.panel.isMouseOver(mouseX, mouseY)) {
             this.gizmo.clearHover();
         } else {
             this.gizmo.hover(this.getGizmoView(), mouseX, mouseY);
         }
-        super.render(graphics, mouseX, mouseY, partialTick);
+        super.extractRenderState(graphics, mouseX, mouseY, partialTick);
     }
 
     @Override
-    public boolean mouseClicked(double mouseX, double mouseY, int button) {
+    public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
         if (this.gizmo.isDragging()) {
-            if (button == GLFW.GLFW_MOUSE_BUTTON_RIGHT) this.gizmo.cancel();
+            if (event.button() == InputConstants.MOUSE_BUTTON_RIGHT) this.gizmo.cancel();
             return true;
         }
-        if (button == GLFW.GLFW_MOUSE_BUTTON_LEFT && !this.panel.isMouseOver(mouseX, mouseY)
-                && this.gizmo.press(this.getGizmoView(), mouseX, mouseY)) {
+        if (event.button() == InputConstants.MOUSE_BUTTON_LEFT && !this.panel.isMouseOver(event.x(), event.y())
+                && this.gizmo.press(this.getGizmoView(), event.x(), event.y())) {
             return true;
         }
-        return super.mouseClicked(mouseX, mouseY, button);
+        return super.mouseClicked(event, doubleClick);
     }
 
     @Override
-    public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
-        if (!this.gizmo.isDragging()) return super.mouseDragged(mouseX, mouseY, button, dragX, dragY);
+    public boolean mouseDragged(MouseButtonEvent event, double dragX, double dragY) {
+        if (!this.gizmo.isDragging()) return super.mouseDragged(event, dragX, dragY);
 
-        this.gizmo.drag(this.getGizmoView(), mouseX, mouseY, hasControlDown());
+        this.gizmo.drag(this.getGizmoView(), event.x(), event.y(), this.minecraft.hasControlDown());
         return true;
     }
 
     @Override
-    public boolean mouseReleased(double mouseX, double mouseY, int button) {
-        if (!this.gizmo.isDragging() || button != GLFW.GLFW_MOUSE_BUTTON_LEFT) {
-            return super.mouseReleased(mouseX, mouseY, button);
+    public boolean mouseReleased(MouseButtonEvent event) {
+        if (!this.gizmo.isDragging() || event.button() != InputConstants.MOUSE_BUTTON_LEFT) {
+            return super.mouseReleased(event);
         }
         this.gizmo.release();
         return true;
@@ -150,47 +152,51 @@ public final class GizmoTestScreen extends AbstractViewportScreen<OrbitCameraCon
 
     @Override
     protected void onViewportClick(float x, float y, float width, float height, int button) {
-        if (button == 0) this.controller.handleClick(x, y, width, height, this.cameraController, 1.0f);
+        if (button == InputConstants.MOUSE_BUTTON_LEFT) {
+            this.controller.handleClick(x, y, width, height, this.cameraController, 1.0f);
+        }
     }
 
     @Override
-    public boolean keyPressed(int key, int scanCode, int modifiers) {
-        if (key == GLFW.GLFW_KEY_ESCAPE && this.gizmo.isDragging()) {
+    public boolean keyPressed(KeyEvent event) {
+        int key = event.key();
+        boolean control = event.hasControlDownWithQuirk();
+        if (event.isEscape() && this.gizmo.isDragging()) {
             this.gizmo.cancel();
-        } else if (key == GLFW.GLFW_KEY_T) {
+        } else if (key == InputConstants.KEY_T) {
             this.gizmo.setOperation(GizmoOperation.TRANSLATE);
-        } else if (key == GLFW.GLFW_KEY_R) {
+        } else if (key == InputConstants.KEY_R) {
             this.gizmo.setOperation(GizmoOperation.ROTATE);
-        } else if (key == GLFW.GLFW_KEY_S && !hasControlDown()) {
+        } else if (key == InputConstants.KEY_S && !control) {
             this.gizmo.setOperation(GizmoOperation.SCALE);
-        } else if (key == GLFW.GLFW_KEY_TAB) {
+        } else if (key == InputConstants.KEY_TAB) {
             this.gizmo.setSpace(this.gizmo.space() == GizmoSpace.LOCAL ? GizmoSpace.WORLD : GizmoSpace.LOCAL);
-        } else if (key == GLFW.GLFW_KEY_G) {
+        } else if (key == InputConstants.KEY_G) {
             this.gizmo.setSnapping(!this.gizmo.isSnapping());
-        } else if (key == GLFW.GLFW_KEY_HOME) {
+        } else if (key == InputConstants.KEY_HOME) {
             this.cameraController.reset();
-        } else if (key == GLFW.GLFW_KEY_Z && hasControlDown()) {
-            if (hasShiftDown()) this.controller.redo();
+        } else if (key == InputConstants.KEY_Z && control) {
+            if (event.hasShiftDown()) this.controller.redo();
             else this.controller.undo();
-        } else if (key == GLFW.GLFW_KEY_Y && hasControlDown()) {
+        } else if (key == InputConstants.KEY_Y && control) {
             this.controller.redo();
-        } else if (key == GLFW.GLFW_KEY_DELETE || key == GLFW.GLFW_KEY_BACKSPACE) {
+        } else if (key == InputConstants.KEY_DELETE || key == InputConstants.KEY_BACKSPACE) {
             this.controller.clearSelectedBlock();
         } else {
-            return super.keyPressed(key, scanCode, modifiers);
+            return super.keyPressed(event);
         }
         return true;
     }
 
     @Override
-    protected void renderHud(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+    protected void renderHud(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
         this.gizmo.render(graphics, this.getGizmoView());
         ScenePanel.renderHud(graphics, this.font, this.panel, "LMB: Pick/orbit | RMB: Pan | Wheel: Zoom | Esc: Back");
     }
 
     @Override
     public void onClose() {
-        this.minecraft.setScreen(this.parent);
+        this.minecraft.gui.setScreen(this.parent);
     }
 
     @Override

@@ -1,7 +1,6 @@
 package fr.lacaleche.glue.client.ui;
 
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
 import net.minecraft.network.chat.Component;
@@ -21,9 +20,9 @@ public final class UiLabel extends AbstractWidget {
     }
 
     @Override
-    protected void renderWidget(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        renderScrollingString(graphics, Minecraft.getInstance().font, this.value.get(),
-                this.getX() + 2, this.getY(), this.getRight() - 2, this.getBottom(), UiStyle.DEFAULT.text());
+    protected void extractWidgetRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+        UiStyle.scrollingText(graphics, this.value.get(), this.getX() + 2, this.getY(), this.getRight() - 2,
+                this.getBottom(), UiStyle.DEFAULT.text());
     }
 
     @Override

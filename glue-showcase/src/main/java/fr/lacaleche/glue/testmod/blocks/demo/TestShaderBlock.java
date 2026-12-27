@@ -1,6 +1,5 @@
 package fr.lacaleche.glue.testmod.blocks.demo;
 
-import com.mojang.serialization.MapCodec;
 import fr.lacaleche.glue.block.GlueBlock;
 import fr.lacaleche.glue.block.IHaveBigOutline;
 import fr.lacaleche.glue.client.shader.GluePipeline;
@@ -13,7 +12,6 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.BaseEntityBlock;
-import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.RenderShape;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntityTicker;
@@ -25,23 +23,16 @@ import net.minecraft.world.phys.shapes.VoxelShape;
 
 
 /**
- * Demonstrates cycling a rendered item through every registered {@link GluePipeline}.
+ * Demonstrates an item's texture on a quad, cycling through every registered {@link GluePipeline}.
  * Right-click cycles the shader (state persisted in {@link TestShaderBlockEntity});
  * also implements {@link IHaveBigOutline} for an oversized selection outline.
  */
 public class TestShaderBlock extends BaseEntityBlock implements GlueBlock, IHaveBigOutline {
 
-    public static final MapCodec<TestShaderBlock> CODEC = simpleCodec(TestShaderBlock::new);
-
     protected static final VoxelShape SHAPE = DemoShapes.PEDESTAL;
 
     public TestShaderBlock(Properties properties) {
         super(properties);
-    }
-
-    @Override
-    protected MapCodec<? extends BaseEntityBlock> codec() {
-        return CODEC;
     }
 
     @Override
@@ -81,8 +72,8 @@ public class TestShaderBlock extends BaseEntityBlock implements GlueBlock, IHave
                 // Only the client-only TestShaderPipelines registry can turn the index into a name,
                 // and this block also loads on dedicated servers, where that class does not exist.
                 String name = TestShaderPipelines.nameOf(entity.getShaderIndex());
-                player.displayClientMessage(
-                        Component.literal("§b[Glue] §fShader: §e" + name), true);
+                player.sendOverlayMessage(
+                        Component.literal("§b[Glue] §fShader: §e" + name));
             }
             return InteractionResult.SUCCESS;
         }

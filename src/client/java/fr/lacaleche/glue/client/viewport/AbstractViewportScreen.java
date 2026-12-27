@@ -1,13 +1,15 @@
 package fr.lacaleche.glue.client.viewport;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import fr.lacaleche.glue.client.camera.AbstractCameraController;
 import fr.lacaleche.glue.client.ui.internal.BorrowedSceneTexture;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
-import org.lwjgl.glfw.GLFW;
+import net.minecraft.resources.Identifier;
 
 /**
  * Minecraft Screen-based viewport for rendering 3D scenes.
@@ -23,13 +25,15 @@ import org.lwjgl.glfw.GLFW;
  */
 public abstract class AbstractViewportScreen<C extends AbstractCameraController> extends Screen {
 
-    private static final ResourceLocation SCENE_TEXTURE_LOC =
-            ResourceLocation.fromNamespaceAndPath("glue", "scene_viewport_tex");
+    private static final Identifier SCENE_TEXTURE_LOC =
+            Identifier.fromNamespaceAndPath("glue", "scene_viewport_tex");
 
     protected final C cameraController;
 
     private final BorrowedSceneTexture sceneTexture = new BorrowedSceneTexture(SCENE_TEXTURE_LOC);
     private boolean isCapturing = false;
+    private double captureX;
+    private double captureY;
     private int sceneTextureId = -1;
     private double dragDistance;
 
@@ -39,7 +43,8 @@ public abstract class AbstractViewportScreen<C extends AbstractCameraController>
     }
 
     /**
-     * Subclasses implement this to render the 3D scene into an FBO and return its texture ID.
+     * Subclasses implement this to render the 3D scene into an FBO and return its texture ID. Runs as the screen is
+     * extracted, before the frame's world is drawn.
      *
      * @param width     Viewport width in pixels.
      * @param height    Viewport height in pixels.
@@ -61,7 +66,7 @@ public abstract class AbstractViewportScreen<C extends AbstractCameraController>
      *
      * @param localX Local X within the viewport (0 = left edge).
      * @param localY Local Y within the viewport (0 = top edge).
-     * @param button Mouse button (0 = left, 1 = right, 2 = middle).
+     * @param button the mouse button, one of {@link InputConstants}'s: 1 is left, 2 middle and 3 right
      */
     protected void onViewportClick(float localX, float localY, float width, float height, int button) {
     }
@@ -74,11 +79,11 @@ public abstract class AbstractViewportScreen<C extends AbstractCameraController>
     }
 
     @Override
-    public void render(GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTick) {
+    public void extractRenderState(GuiGraphicsExtractor guiGraphics, int mouseX, int mouseY, float partialTick) {
         Minecraft client = Minecraft.getInstance();
 
         if (isCapturing) {
-            cameraController.processCapturedInput(client.getWindow().getWindow());
+            cameraController.processCapturedInput(client.getWindow().handle());
         }
 
         int framebufferWidth = client.getWindow().getWidth();
@@ -94,47 +99,47 @@ public abstract class AbstractViewportScreen<C extends AbstractCameraController>
 
         onRenderOverlay(0, 0, this.width, this.height);
         renderHud(guiGraphics, mouseX, mouseY, partialTick);
-        super.render(guiGraphics, mouseX, mouseY, partialTick);
+        super.extractRenderState(guiGraphics, mouseX, mouseY, partialTick);
     }
 
-    protected void renderHud(GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTick) {
+    protected void renderHud(GuiGraphicsExtractor guiGraphics, int mouseX, int mouseY, float partialTick) {
     }
 
     @Override
-    public boolean mouseClicked(double mouseX, double mouseY, int button) {
-        if (!isCapturing && super.mouseClicked(mouseX, mouseY, button)) return true;
+    public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+        if (!isCapturing && super.mouseClicked(event, doubleClick)) return true;
         if (isOverlayCapturingInput()) return true;
 
-        if (cameraController.capturesMouseOnClick() && button == 0) {
+        if (cameraController.capturesMouseOnClick() && event.button() == InputConstants.MOUSE_BUTTON_LEFT) {
             startCapture();
             return true;
         }
 
         dragDistance = 0;
-        cameraController.startDrag((float) mouseX, (float) mouseY, button);
+        cameraController.startDrag((float) event.x(), (float) event.y(), event.button());
         return true;
     }
 
     @Override
-    public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
+    public boolean mouseDragged(MouseButtonEvent event, double dragX, double dragY) {
         if (cameraController.isDragging()) {
             dragDistance += Math.sqrt(dragX * dragX + dragY * dragY);
-            cameraController.updateDrag((float) mouseX, (float) mouseY, this.height);
+            cameraController.updateDrag((float) event.x(), (float) event.y(), this.height);
             return true;
         }
-        return super.mouseDragged(mouseX, mouseY, button, dragX, dragY);
+        return super.mouseDragged(event, dragX, dragY);
     }
 
     @Override
-    public boolean mouseReleased(double mouseX, double mouseY, int button) {
-        if (cameraController.isDragging() && cameraController.getDragButton() == button) {
+    public boolean mouseReleased(MouseButtonEvent event) {
+        if (cameraController.isDragging() && cameraController.getDragButton() == event.button()) {
             cameraController.stopDrag();
             if (dragDistance < 5.0) {
-                onViewportClick((float) mouseX, (float) mouseY, this.width, this.height, button);
+                onViewportClick((float) event.x(), (float) event.y(), this.width, this.height, event.button());
             }
             return true;
         }
-        return super.mouseReleased(mouseX, mouseY, button);
+        return super.mouseReleased(event);
     }
 
     @Override
@@ -146,24 +151,25 @@ public abstract class AbstractViewportScreen<C extends AbstractCameraController>
     }
 
     @Override
-    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
-        if (keyCode == GLFW.GLFW_KEY_ESCAPE && isCapturing) {
+    public boolean keyPressed(KeyEvent event) {
+        if (event.isEscape() && isCapturing) {
             stopCapture();
             return true;
         }
-        return super.keyPressed(keyCode, scanCode, modifiers);
+        return super.keyPressed(event);
     }
 
     private void startCapture() {
         isCapturing = true;
-        long window = Minecraft.getInstance().getWindow().getWindow();
-        GLFW.glfwSetInputMode(window, GLFW.GLFW_CURSOR, GLFW.GLFW_CURSOR_DISABLED);
+        Minecraft client = Minecraft.getInstance();
+        captureX = client.mouseHandler.xpos();
+        captureY = client.mouseHandler.ypos();
+        InputConstants.grabMouse(client.getWindow(), captureX, captureY);
     }
 
     private void stopCapture() {
         isCapturing = false;
-        long window = Minecraft.getInstance().getWindow().getWindow();
-        GLFW.glfwSetInputMode(window, GLFW.GLFW_CURSOR, GLFW.GLFW_CURSOR_NORMAL);
+        InputConstants.releaseMouse(Minecraft.getInstance().getWindow(), captureX, captureY);
         cameraController.cleanup();
     }
 

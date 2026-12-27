@@ -13,18 +13,15 @@ import java.util.function.IntFunction;
 import java.util.function.Supplier;
 
 /**
- * A mod's graphics settings, described once and shown both as a screen opened from the game's video settings
- * and, while Sodium is installed, as a page of Sodium's settings screen. Register it with
+ * A mod's graphics settings, shown as a screen opened from the game's video settings. Register it with
  * {@link GraphicsOptions#register}.
  *
  * <p>The settings are one immutable value {@code S} with value equality, a record most often. {@code saved}
- * gives the value now in force; {@code apply} puts a new one in force and saves it. The vanilla screen applies
- * each change as it is made; Sodium's page applies the edited value once, on its Apply button. Each row reads its
- * value from {@code S} and writes it into a copy.
+ * gives the value now in force; {@code apply} puts a new one in force and saves it, as each change is made. Each
+ * row reads its value from {@code S} and writes it into a copy.
  *
- * <p>The page's texts are the translations of keys under its prefix {@code p}: {@code p.title}, the vanilla
- * screen's title; {@code p.page}, Sodium's tab; {@code p.button} and {@code p.button.tooltip}, the button in the
- * video settings.
+ * <p>The page's texts are the translations of keys under its prefix {@code p}: {@code p.title}, the screen's
+ * title; {@code p.button} and {@code p.button.tooltip}, the button in the video settings.
  *
  * @param <S> the settings value, immutable
  */
@@ -121,7 +118,7 @@ public final class GraphicsOptionsPage<S> {
             return row(new OptionRow.Level<>(key, label, cycle));
         }
 
-        /** Sets the row last added beside the next half row on the vanilla screen. */
+        /** Sets the row last added beside the next half row. */
         public Builder<S> half() {
             if (rows == null || rows.isEmpty()) throw new IllegalStateException("half() follows a row");
             if (rows.getLast() instanceof OptionRow.Level<S> level) {

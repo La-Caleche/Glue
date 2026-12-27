@@ -3,9 +3,8 @@ package fr.lacaleche.glue.client.render.outline;
 import fr.lacaleche.glue.client.registries.GlueClientRegistries;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
-import net.fabricmc.fabric.api.resource.IdentifiableResourceReloadListener;
 import net.minecraft.resources.FileToIdConverter;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.server.packs.resources.SimpleJsonResourceReloadListener;
 import net.minecraft.util.profiling.ProfilerFiller;
@@ -21,12 +20,9 @@ import java.util.Map;
  * {@link GlueClientRegistries#OUTLINE_RENDERERS}.
  */
 @Environment(EnvType.CLIENT)
-public class OutlineDefinitionLoader extends SimpleJsonResourceReloadListener<OutlineDefinition>
-        implements IdentifiableResourceReloadListener {
+public class OutlineDefinitionLoader extends SimpleJsonResourceReloadListener<OutlineDefinition> {
 
     private static final Logger LOGGER = LoggerFactory.getLogger("glue/outline");
-    private static final ResourceLocation FABRIC_ID =
-            ResourceLocation.fromNamespaceAndPath("glue", "outline_loader");
 
     private static OutlineDefinitionLoader instance;
 
@@ -36,13 +32,13 @@ public class OutlineDefinitionLoader extends SimpleJsonResourceReloadListener<Ou
     }
 
     @Override
-    protected void apply(Map<ResourceLocation, OutlineDefinition> definitions,
+    protected void apply(Map<Identifier, OutlineDefinition> definitions,
                          ResourceManager resourceManager,
                          ProfilerFiller profiler) {
-        Map<ResourceLocation, GlueOutlineRenderer> built = new LinkedHashMap<>();
+        Map<Identifier, GlueOutlineRenderer> built = new LinkedHashMap<>();
 
-        for (Map.Entry<ResourceLocation, OutlineDefinition> entry : definitions.entrySet()) {
-            ResourceLocation id = entry.getKey();
+        for (Map.Entry<Identifier, OutlineDefinition> entry : definitions.entrySet()) {
+            Identifier id = entry.getKey();
             try {
                 built.put(id, entry.getValue().bake());
             } catch (Exception e) {
@@ -57,20 +53,15 @@ public class OutlineDefinitionLoader extends SimpleJsonResourceReloadListener<Ou
         }
     }
 
-    public GlueOutlineRenderer get(ResourceLocation id) {
+    public GlueOutlineRenderer get(Identifier id) {
         return GlueClientRegistries.OUTLINE_RENDERERS.get(id);
     }
 
-    public Map<ResourceLocation, GlueOutlineRenderer> getAll() {
+    public Map<Identifier, GlueOutlineRenderer> getAll() {
         return GlueClientRegistries.OUTLINE_RENDERERS.getAll();
     }
 
     public static OutlineDefinitionLoader getInstance() {
         return instance;
-    }
-
-    @Override
-    public ResourceLocation getFabricId() {
-        return FABRIC_ID;
     }
 }

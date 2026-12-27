@@ -53,11 +53,10 @@ public class TestComponentItem extends Item {
             TransformationComponent next = copy(PRESETS.get(nextPreset));
             stack.set(TestDataComponents.TEST_TRANSFORM_COMPONENT, next);
             stack.set(DataComponents.LORE, lore(next));
-            player.displayClientMessage(
+            player.sendOverlayMessage(
                     net.minecraft.network.chat.Component.translatable(
                             "item.glue-test.test_component.selected",
-                            net.minecraft.network.chat.Component.translatable(presetTranslation(nextPreset))),
-                    true);
+                            net.minecraft.network.chat.Component.translatable(presetTranslation(nextPreset))));
         }
         return InteractionResult.SUCCESS;
     }

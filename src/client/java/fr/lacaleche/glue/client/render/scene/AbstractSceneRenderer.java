@@ -1,32 +1,43 @@
 package fr.lacaleche.glue.client.render.scene;
 
 import com.mojang.blaze3d.ProjectionType;
-import com.mojang.blaze3d.buffers.GpuBuffer;
 import com.mojang.blaze3d.buffers.Std140Builder;
-import com.mojang.blaze3d.opengl.GlStateManager;
 import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.platform.Lighting;
 import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.vertex.*;
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.renderpearl.api.buffers.GpuBuffer;
+import com.mojang.renderpearl.api.commands.RenderPass;
+import com.mojang.renderpearl.api.commands.RenderPassDescriptor;
 import fr.lacaleche.glue.Glue;
+import fr.lacaleche.glue.client.shader.ShaderContext;
 import fr.lacaleche.glue.client.utils.FramebufferHelper;
 import net.minecraft.client.Minecraft;
-import net.minecraft.util.ARGB;
+import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.renderer.SubmitNodeStorage;
+import net.minecraft.client.renderer.feature.FeatureRenderDispatcher;
 import org.joml.Matrix4f;
-import org.lwjgl.opengl.GL11;
+import org.joml.Vector4f;
+import org.joml.Vector4fc;
 import org.lwjgl.system.MemoryStack;
 
 import java.nio.ByteBuffer;
+import java.util.function.Consumer;
 
+/**
+ * A scene drawn into a texture of its own, seen by its own camera. {@link #renderScene} draws it with
+ * {@link #drawSubmits}, with wraps of a {@link fr.lacaleche.glue.client.shader.GluePipeline}, which land in
+ * {@link #sceneTarget()}, or in render passes it opens itself.
+ *
+ * <p>The depth is the game's, reversed: 1 at the near plane, 0 at the far one, and cleared to 0. A pipeline
+ * keeps what is nearer with {@code GREATER_THAN_OR_EQUAL}. Render thread only, with no render pass open.</p>
+ */
 public abstract class AbstractSceneRenderer {
 
     protected static final float NEAR_PLANE = 0.1f;
     protected static final float FAR_PLANE = 1000.0f;
 
     protected float[] clearColor = {0.1f, 0.1f, 0.15f, 1.0f};
-    /**
-     * Scale applied to the scene. 1.0 = 1× (identity).
-     */
     protected float fov = 60.0f;
 
     protected RenderTarget framebuffer = null;
@@ -57,39 +68,23 @@ public abstract class AbstractSceneRenderer {
         return framebuffer;
     }
 
+    /**
+     * Draws the scene into its framebuffer, sized as asked, and returns the GL id of its colour texture, or -1 after
+     * logging what failed.
+     */
     public int renderToTexture(int width, int height, Minecraft client) {
         try {
             framebuffer = FramebufferHelper.resizeOrCreate(framebuffer, width, height);
             uploadProjection(createProjectionMatrix(width, height));
 
-            // The viewport is not part of RenderSystem's backup/restore, and this
-            // renderer can run mid-frame (light shadow maps), so snapshot it here.
-            int[] prevViewport = new int[4];
-            GL11.glGetIntegerv(GL11.GL_VIEWPORT, prevViewport);
-
-            RenderSystem.backupProjectionMatrix();
-            PoseStack matrices = buildModelViewMatrix(buildViewMatrix(), getScale());
             if (!clearsInRenderPass()) {
                 RenderSystem.getDevice().createCommandEncoder().clearColorAndDepthTextures(
-                        framebuffer.getColorTexture(), clearColorArgb(), framebuffer.getDepthTexture(), 1.0d);
+                        framebuffer.getColorTexture(), clearColorValue(), framebuffer.getDepthTexture(), 0.0);
             }
-            RenderSystem.setProjectionMatrix(projectionBuffer.slice(), ProjectionType.PERSPECTIVE);
-            RenderSystem.getModelViewStack().pushMatrix().mul(matrices.last().pose());
-            RenderSystem.outputColorTextureOverride = framebuffer.getColorTextureView();
-            RenderSystem.outputDepthTextureOverride = framebuffer.getDepthTextureView();
-            GlStateManager._viewport(0, 0, width, height);
-            client.gameRenderer.getLighting().setupFor(Lighting.Entry.LEVEL);
-
-            try {
+            draw(client, () -> {
                 renderScene(client, new PoseStack());
                 renderGrid(new PoseStack());
-            } finally {
-                RenderSystem.outputColorTextureOverride = null;
-                RenderSystem.outputDepthTextureOverride = null;
-                RenderSystem.getModelViewStack().popMatrix();
-                RenderSystem.restoreProjectionMatrix();
-                GlStateManager._viewport(prevViewport[0], prevViewport[1], prevViewport[2], prevViewport[3]);
-            }
+            });
 
             return FramebufferHelper.getColorTextureId(framebuffer);
 
@@ -100,35 +95,70 @@ public abstract class AbstractSceneRenderer {
     }
 
     /**
-     * Sets up the scene projection, model-view and viewport and runs {@link #renderScene},
-     * <em>without</em> a private colour/depth target. For a renderer whose draws are redirected
-     * elsewhere at the command-encoder seam (the glass capture writes them into the shared material
-     * G-buffer): binding a private framebuffer here would just be overridden, so there is none, and
-     * {@code renderScene} is responsible for arming and disarming its own redirect.
+     * Runs {@link #renderScene} with the scene's projection and model-view, drawing into targets another owner
+     * keeps, such as a shared G-buffer, instead of a framebuffer of its own. Override {@link #sceneTarget()} to
+     * give them: it is read before {@code renderScene} runs. They are not cleared here. A failure is logged.
      */
     public void renderRedirected(int width, int height, Minecraft client) {
         try {
             uploadProjection(createProjectionMatrix(width, height));
-
-            int[] prevViewport = new int[4];
-            GL11.glGetIntegerv(GL11.GL_VIEWPORT, prevViewport);
-
-            RenderSystem.backupProjectionMatrix();
-            PoseStack matrices = buildModelViewMatrix(buildViewMatrix(), getScale());
-            RenderSystem.setProjectionMatrix(projectionBuffer.slice(), ProjectionType.PERSPECTIVE);
-            RenderSystem.getModelViewStack().pushMatrix().mul(matrices.last().pose());
-            GlStateManager._viewport(0, 0, width, height);
-            client.gameRenderer.getLighting().setupFor(Lighting.Entry.LEVEL);
-
-            try {
-                renderScene(client, new PoseStack());
-            } finally {
-                RenderSystem.getModelViewStack().popMatrix();
-                RenderSystem.restoreProjectionMatrix();
-                GlStateManager._viewport(prevViewport[0], prevViewport[1], prevViewport[2], prevViewport[3]);
-            }
+            draw(client, () -> renderScene(client, new PoseStack()));
         } catch (Exception e) {
             Glue.LOGGER.error("Error rendering redirected scene", e);
+        }
+    }
+
+    /** Runs {@code scene} with the scene's matrices and light, its wraps drawing into {@link #sceneTarget()}. */
+    private void draw(Minecraft client, Runnable scene) {
+        PoseStack matrices = buildModelViewMatrix(buildViewMatrix(), getScale());
+        RenderSystem.backupProjectionMatrix();
+        RenderSystem.setProjectionMatrix(projectionBuffer.slice(), ProjectionType.PERSPECTIVE);
+        RenderSystem.getModelViewStack().pushMatrix().mul(matrices.last().pose());
+        client.gameRenderer.lighting().setupFor(Lighting.Entry.LEVEL);
+        try {
+            ShaderContext.get().drawInto(sceneTarget(), scene);
+        } finally {
+            RenderSystem.getModelViewStack().popMatrix();
+            RenderSystem.restoreProjectionMatrix();
+        }
+    }
+
+    /**
+     * Where {@link #drawSubmits} and the scene's wraps draw: its framebuffer, unless overridden. It must carry
+     * no clear value, since each of them opens a pass on it again and would erase the one before.
+     */
+    protected RenderPassDescriptor sceneTarget() {
+        if (framebuffer == null)
+            throw new IllegalStateException("A redirected scene has no framebuffer: override sceneTarget()");
+        return FramebufferHelper.passOver(() -> "Glue scene", framebuffer);
+    }
+
+    /**
+     * Draws what {@code submits} submits, in one pass into {@link #sceneTarget()}: opaque geometry first, then
+     * what blends, as in the world. For {@link #renderScene}, which may call it several times.
+     *
+     * @throws IllegalStateException while the level is drawn, {@code RenderEvents.WORLD_COMPOSITED} included:
+     *                               it borrows the game's feature renderer, which prepares one frame at a time
+     */
+    protected final void drawSubmits(Consumer<SubmitNodeCollector> submits) {
+        SubmitNodeStorage storage = new SubmitNodeStorage();
+        submits.accept(storage);
+        try (FeatureRenderDispatcher.PreparedFrame frame = prepare(storage)) {
+            if (frame.isEmpty()) return;
+
+            try (RenderPass pass = RenderSystem.getDevice().createCommandEncoder().createRenderPass(sceneTarget())) {
+                RenderSystem.bindDefaultUniforms(pass);
+                FeatureRenderDispatcher.renderAllFeatures(pass, frame);
+            }
+        }
+    }
+
+    private static FeatureRenderDispatcher.PreparedFrame prepare(SubmitNodeStorage storage) {
+        try {
+            return Minecraft.getInstance().gameRenderer.featureRenderDispatcher().prepareFrame(storage);
+        } catch (IllegalStateException e) {
+            throw new IllegalStateException("The game could not prepare the scene. It prepares one frame at a time, so"
+                    + " drawSubmits cannot run while the level is drawn, RenderEvents.WORLD_COMPOSITED included", e);
         }
     }
 
@@ -159,7 +189,7 @@ public abstract class AbstractSceneRenderer {
 
     /**
      * Whether {@link #renderScene} clears {@link #framebuffer} itself, in the first render pass it opens,
-     * to {@link #clearColorArgb()} and depth 1. {@link #renderToTexture} then skips its own clear, which
+     * to {@link #clearColorValue()} and depth 0, the far plane. {@link #renderToTexture} then skips its own clear, which
      * binds the framebuffer once more: a renderer run many times a frame, such as one shadow map per light
      * face, saves a render target switch per run. Such a {@code renderScene} opens that pass on every run,
      * even with nothing to draw, or the target keeps its last run's contents.
@@ -168,9 +198,9 @@ public abstract class AbstractSceneRenderer {
         return false;
     }
 
-    /** {@link #clearColor} as the opaque packed ARGB the target clears to. */
-    protected int clearColorArgb() {
-        return ARGB.colorFromFloat(1.0f, clearColor[0], clearColor[1], clearColor[2]);
+    /** {@link #clearColor}, opaque: what the target clears to. */
+    protected Vector4fc clearColorValue() {
+        return new Vector4f(clearColor[0], clearColor[1], clearColor[2], 1.0f);
     }
 
     protected abstract Matrix4f buildViewMatrix();
@@ -185,12 +215,17 @@ public abstract class AbstractSceneRenderer {
         return matrices;
     }
 
+    /**
+     * The scene's projection, its depth reversed as the game's: the planes are given to it the other way round.
+     * An override does the same, or nothing of the scene passes the depth test.
+     */
     protected Matrix4f createProjectionMatrix(int width, int height) {
         return new Matrix4f().setPerspective(
                 (float) Math.toRadians(this.fov),
                 (float) width / (float) height,
+                FAR_PLANE,
                 NEAR_PLANE,
-                FAR_PLANE);
+                RenderSystem.getDevice().getDeviceInfo().isZZeroToOne());
     }
 
     protected void renderGrid(PoseStack matrices) {

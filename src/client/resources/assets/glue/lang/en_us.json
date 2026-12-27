@@ -1,5 +1,5 @@
 {
-  "key.categories.glue": "Glue",
+  "key.category.glue.main": "Glue",
   "key.glue.developer_menu": "Developer Menu",
   "glue.developer_menu.title": "Developer Menu",
   "glue.developer_menu.needs_world": "This page needs a world. Open a world and press the developer menu key again.",

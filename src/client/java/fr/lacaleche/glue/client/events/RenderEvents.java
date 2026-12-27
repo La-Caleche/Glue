@@ -3,41 +3,56 @@ package fr.lacaleche.glue.client.events;
 import fr.lacaleche.glue.consumer.QuadConsumer;
 import net.fabricmc.fabric.api.event.Event;
 import net.fabricmc.fabric.api.event.EventFactory;
-import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.resources.Identifier;
 
 import java.util.function.Consumer;
 
 public class RenderEvents {
 
     /** Material-capture teardown: closes the G-buffer window and restores blend state Lumos then reads. */
-    public static final ResourceLocation PHASE_CAPTURE =
-            ResourceLocation.fromNamespaceAndPath("glue", "capture");
+    public static final Identifier PHASE_CAPTURE =
+            Identifier.fromNamespaceAndPath("glue", "capture");
     /** Deferred lighting: composites Lumos into the frame before any consumer post-processing sees it. */
-    public static final ResourceLocation PHASE_LIGHTING =
-            ResourceLocation.fromNamespaceAndPath("glue", "lighting");
+    public static final Identifier PHASE_LIGHTING =
+            Identifier.fromNamespaceAndPath("glue", "lighting");
     /** Bloom: adds the frame's glow halo, emitted light that the lighting phase never lights. */
-    public static final ResourceLocation PHASE_BLOOM =
-            ResourceLocation.fromNamespaceAndPath("glue", "bloom");
+    public static final Identifier PHASE_BLOOM =
+            Identifier.fromNamespaceAndPath("glue", "bloom");
 
-    public static final Event<Consumer<GuiGraphics>> RENDER_HUD = EventFactory.createArrayBacked(
+    /**
+     * The HUD is being extracted, after its hotbar and boss bars and before its chat and titles; not fired while the HUD
+     * is hidden. The world is not drawn yet: {@link fr.lacaleche.glue.client.utils.FrameMatrices} still holds
+     * the last frame's matrices.
+     */
+    public static final Event<Consumer<GuiGraphicsExtractor>> RENDER_HUD = EventFactory.createArrayBacked(
             Consumer.class,
             listeners -> guiContext -> {
-                for (Consumer<GuiGraphics> listener : listeners) {
+                for (Consumer<GuiGraphicsExtractor> listener : listeners) {
                     listener.accept(guiContext);
                 }
             }
     );
 
-    public static final Event<QuadConsumer<GuiGraphics, Float, Integer, Integer>> MAIN_RENDER = EventFactory.createArrayBacked(
+    /**
+     * The HUD has been extracted, or skipped when it is hidden: what a listener adds shows over it and under any
+     * screen, in the whole window's GUI space. As early in the frame as {@link #RENDER_HUD}.
+     */
+    public static final Event<QuadConsumer<GuiGraphicsExtractor, Float, Integer, Integer>> MAIN_RENDER = EventFactory.createArrayBacked(
             QuadConsumer.class,
             listeners -> (guiContext, tickDelta, screenWidth, screenHeight) -> {
-                for (QuadConsumer<GuiGraphics, Float, Integer, Integer> listener : listeners) {
+                for (QuadConsumer<GuiGraphicsExtractor, Float, Integer, Integer> listener : listeners) {
                     listener.accept(guiContext, tickDelta, screenWidth, screenHeight);
                 }
             }
     );
 
+    /**
+     * The world is drawn, {@link #WORLD_COMPOSITED} included; the hand and the screen effects are not yet, and the main
+     * target still holds the world's depth. For what processes the finished image, in raw GL or in passes of its own:
+     * the camera's model-view is gone, and a {@link fr.lacaleche.glue.client.shader.GluePipeline} can no longer wrap.
+     * Render thread, once per level frame.
+     */
     public static final Event<Runnable> POST_WORLD_RENDER = EventFactory.createArrayBacked(
             Runnable.class,
             listeners -> () -> {
@@ -48,11 +63,12 @@ public class RenderEvents {
     );
 
     /**
-     * The world's image is whole: the level's frame graph has run, so the Fabulous transparency chain has composited
-     * its layers and an Iris shader pack has written its final pass into the main target. The camera's model-view is
-     * still set, so a listener draws into the world as it would during it, over everything the world drew; what it
-     * draws through a capture is composited before {@link #POST_WORLD_RENDER}, as from any other point of the frame.
-     * Render thread, once per level frame.
+     * The world's image is whole: the level's frame graph has run, improved transparency included, and an Iris shader
+     * pack has written its final pass into the main target. The camera's model-view is still set and the main target
+     * holds the world's depth, so what a listener draws, through a
+     * {@link fr.lacaleche.glue.client.shader.GluePipeline} wrap or in passes of its own, lands in the world over
+     * everything the world drew. The game's feature dispatcher still holds the level's frame: nothing can be submitted
+     * from here. Render thread, once per level frame.
      */
     public static final Event<Runnable> WORLD_COMPOSITED = EventFactory.createArrayBacked(
             Runnable.class,

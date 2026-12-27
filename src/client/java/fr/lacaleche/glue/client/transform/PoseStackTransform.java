@@ -17,7 +17,7 @@ public final class PoseStackTransform implements GlueTransformStack {
 
     @Override
     public GlueTransformStack rotate(Quaternionfc quaternion) {
-        stack.mulPose(quaternion);
+        stack.rotate(quaternion);
         return this;
     }
 

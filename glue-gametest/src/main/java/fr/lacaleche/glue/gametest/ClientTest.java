@@ -85,7 +85,7 @@ public final class ClientTest {
     /** Opens the survival inventory through its configured key binding, starting from gameplay. */
     public ContainerTest openInventory() {
         this.context.runOnClient(client -> {
-            if (client.player == null || client.screen != null) {
+            if (client.player == null || client.gui.screen() != null) {
                 throw new IllegalStateException("Opening the inventory requires a player in gameplay");
             }
             if (client.player.hasInfiniteMaterials()) {
@@ -100,12 +100,12 @@ public final class ClientTest {
     public ContainerTest container(Class<? extends AbstractContainerScreen<?>> screenType) {
         Objects.requireNonNull(screenType, "screenType");
         this.expect("screen " + screenType.getSimpleName(), client -> {
-            if (!screenType.isInstance(client.screen)) {
+            if (!screenType.isInstance(client.gui.screen())) {
                 throw new AssertionError("Expected " + screenType.getSimpleName() + ", got "
-                        + (client.screen == null ? "gameplay" : client.screen.getClass().getSimpleName()));
+                        + (client.gui.screen() == null ? "gameplay" : client.gui.screen().getClass().getSimpleName()));
             }
         });
-        AbstractContainerScreen<?> screen = this.context.computeOnClient(client -> screenType.cast(client.screen));
+        AbstractContainerScreen<?> screen = this.context.computeOnClient(client -> screenType.cast(client.gui.screen()));
         return new ContainerTest(this, screen);
     }
 

@@ -1,6 +1,6 @@
 package fr.lacaleche.glue.client.registries;
 
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import org.junit.jupiter.api.Test;
 
 import java.util.LinkedHashMap;
@@ -10,12 +10,12 @@ import static org.junit.jupiter.api.Assertions.*;
 
 public class ReloadableRegistryTest {
 
-    private static ResourceLocation id(String path) {
-        return ResourceLocation.fromNamespaceAndPath("glue", path);
+    private static Identifier id(String path) {
+        return Identifier.fromNamespaceAndPath("glue", path);
     }
 
-    private static Map<ResourceLocation, String> json(Object... pairs) {
-        Map<ResourceLocation, String> map = new LinkedHashMap<>();
+    private static Map<Identifier, String> json(Object... pairs) {
+        Map<Identifier, String> map = new LinkedHashMap<>();
         for (int i = 0; i < pairs.length; i += 2) {
             map.put(id((String) pairs[i]), (String) pairs[i + 1]);
         }
@@ -105,7 +105,7 @@ public class ReloadableRegistryTest {
         reg.register(id("b"), "java-b");
         reg.reload(json("a", "json-a"));
 
-        Map<ResourceLocation, String> all = reg.getAll();
+        Map<Identifier, String> all = reg.getAll();
         assertEquals("json-a", all.get(id("a")));
         assertEquals("java-b", all.get(id("b")));
         assertThrows(UnsupportedOperationException.class, () -> all.put(id("c"), "x"),

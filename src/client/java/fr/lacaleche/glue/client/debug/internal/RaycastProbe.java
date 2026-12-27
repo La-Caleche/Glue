@@ -21,7 +21,7 @@ public record RaycastProbe(Level level, ClipContext context, BlockHitResult vani
     /** Traces from the camera entity's eyes along its view, or null without a world or a camera. */
     public static @Nullable RaycastProbe probe() {
         Minecraft client = Minecraft.getInstance();
-        Entity entity = client.cameraEntity;
+        Entity entity = client.getCameraEntity();
         if (client.level == null || client.player == null || entity == null) return null;
 
         float tickDelta = client.getDeltaTracker().getGameTimeDeltaTicks();

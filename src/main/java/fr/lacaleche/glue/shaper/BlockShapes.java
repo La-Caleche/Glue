@@ -6,10 +6,9 @@ import net.fabricmc.loader.api.FabricLoader;
 import net.fabricmc.loader.api.ModContainer;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.block.state.properties.Property;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.shapes.BooleanOp;
 import net.minecraft.world.phys.shapes.Shapes;
@@ -93,13 +92,9 @@ public final class BlockShapes {
 
     /** A state's key in a shapes file: its properties as {@code name=value}, comma-separated. */
     static String stateKey(BlockState state) {
-        return state.getValues().entrySet().stream()
-                .map(entry -> entry.getKey().getName() + "=" + valueName(entry.getKey(), entry.getValue()))
+        return state.getValues()
+                .map(value -> value.property().getName() + "=" + value.valueName())
                 .collect(Collectors.joining(","));
-    }
-
-    static <T extends Comparable<T>> String valueName(Property<T> property, Comparable<?> value) {
-        return property.getName(property.getValueClass().cast(value));
     }
 
     private static Table table(Block block) {
@@ -109,10 +104,10 @@ public final class BlockShapes {
         // A block queried before registration has no id yet; it is looked up again once it has one.
         Optional<ResourceKey<Block>> key = BuiltInRegistries.BLOCK.getResourceKey(block);
         if (key.isEmpty()) return NONE;
-        return TABLES.computeIfAbsent(block, unused -> load(block, key.get().location()));
+        return TABLES.computeIfAbsent(block, unused -> load(block, key.get().identifier()));
     }
 
-    private static Table load(Block block, ResourceLocation id) {
+    private static Table load(Block block, Identifier id) {
         Path file = Index.FILES.get(id);
         if (file == null) return NONE;
 
@@ -184,10 +179,10 @@ public final class BlockShapes {
     /** Every shapes file in the loaded mods, found once on first use. */
     private static final class Index {
 
-        static final Map<ResourceLocation, Path> FILES = scan();
+        static final Map<Identifier, Path> FILES = scan();
 
-        private static Map<ResourceLocation, Path> scan() {
-            Map<ResourceLocation, Path> files = new HashMap<>();
+        private static Map<Identifier, Path> scan() {
+            Map<Identifier, Path> files = new HashMap<>();
             for (ModContainer mod : FabricLoader.getInstance().getAllMods()) {
                 for (Path root : mod.getRootPaths()) {
                     Path directory = root.resolve(DIRECTORY);
@@ -204,11 +199,11 @@ public final class BlockShapes {
         }
 
         /** {@code <directory>/<namespace>/<path>.json} to {@code namespace:path}. */
-        private static ResourceLocation id(Path directory, Path file) {
+        private static Identifier id(Path directory, Path file) {
             Path relative = directory.relativize(file);
             String namespace = relative.getName(0).toString();
             String path = relative.subpath(1, relative.getNameCount()).toString().replace('\\', '/');
-            return ResourceLocation.fromNamespaceAndPath(namespace, path.substring(0, path.length() - ".json".length()));
+            return Identifier.fromNamespaceAndPath(namespace, path.substring(0, path.length() - ".json".length()));
         }
     }
 }

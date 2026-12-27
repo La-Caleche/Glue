@@ -4,11 +4,11 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.mojang.serialization.JsonOps;
 import fr.lacaleche.glue.block.Rotation16;
-import net.fabricmc.fabric.api.datagen.v1.FabricDataOutput;
+import net.fabricmc.fabric.api.datagen.v1.FabricPackOutput;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.data.CachedOutput;
 import net.minecraft.data.DataProvider;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.IntegerProperty;
@@ -40,7 +40,7 @@ import java.util.concurrent.CompletableFuture;
  *
  * <pre>{@code
  * public final class MyShapes extends BlockShapeProvider {
- *     public MyShapes(FabricDataOutput output) {
+ *     public MyShapes(FabricPackOutput output) {
  *         super(output);
  *     }
  *
@@ -57,11 +57,11 @@ import java.util.concurrent.CompletableFuture;
  */
 public abstract class BlockShapeProvider implements DataProvider {
 
-    private final FabricDataOutput output;
+    private final FabricPackOutput output;
     private final Map<Block, Rule> rules = new LinkedHashMap<>();
     private final List<Path> modelRoots = new ArrayList<>();
 
-    protected BlockShapeProvider(FabricDataOutput output) {
+    protected BlockShapeProvider(FabricPackOutput output) {
         this.output = output;
     }
 
@@ -77,7 +77,7 @@ public abstract class BlockShapeProvider implements DataProvider {
 
         List<CompletableFuture<?>> writes = new ArrayList<>();
         for (Map.Entry<Block, Rule> entry : this.rules.entrySet()) {
-            ResourceLocation id = BuiltInRegistries.BLOCK.getKey(entry.getKey());
+            Identifier id = BuiltInRegistries.BLOCK.getKey(entry.getKey());
             JsonElement json = BlockShapesFile.CODEC.encodeStart(JsonOps.INSTANCE, shapesFile(entry.getKey(), id, entry.getValue(), source))
                     .getOrThrow(message -> new IllegalStateException("Cannot encode the shapes of " + id + ": " + message));
             Path path = this.output.getOutputFolder()
@@ -110,12 +110,12 @@ public abstract class BlockShapeProvider implements DataProvider {
         this.modelRoots.add(root);
     }
 
-    private static BlockShapesFile shapesFile(Block block, ResourceLocation id, Rule rule, ModelSource source) {
+    private static BlockShapesFile shapesFile(Block block, Identifier id, Rule rule, ModelSource source) {
         JsonObject blockstate = source.blockstate(id);
         List<List<AABB>> shapes = new ArrayList<>();
         Map<List<AABB>, Integer> indices = new HashMap<>();
         List<List<GeometryBox>> geometries = new ArrayList<>();
-        Map<ResourceLocation, Integer> geometryIndices = new HashMap<>();
+        Map<Identifier, Integer> geometryIndices = new HashMap<>();
         Map<String, BlockShapesFile.StateShapes> states = new LinkedHashMap<>();
 
         for (BlockState state : block.getStateDefinition().getPossibleStates()) {
@@ -141,9 +141,9 @@ public abstract class BlockShapeProvider implements DataProvider {
     }
 
     /** {@code model} where {@code placement} stands, its geometry written once per file. */
-    private static BlockShapesFile.PlacedModel placed(BlockstateResolver.Placement placement, ResourceLocation model, float turn,
+    private static BlockShapesFile.PlacedModel placed(BlockstateResolver.Placement placement, Identifier model, float turn,
                                                       ModelSource source, List<List<GeometryBox>> geometries,
-                                                      Map<ResourceLocation, Integer> geometryIndices) {
+                                                      Map<Identifier, Integer> geometryIndices) {
         int geometry = geometryIndices.computeIfAbsent(model, unused -> {
             geometries.add(source.geometry(model).boxes());
             return geometries.size() - 1;
@@ -155,7 +155,7 @@ public abstract class BlockShapeProvider implements DataProvider {
      * The union of the placed models; with {@code model}, that model drawn at each placement's
      * rotation instead of the placement's own model.
      */
-    static VoxelShape shape(List<BlockstateResolver.Placement> placements, @Nullable ResourceLocation model,
+    static VoxelShape shape(List<BlockstateResolver.Placement> placements, @Nullable Identifier model,
                                     Matrix4f extraRotation, int resolution, ModelSource source) {
         VoxelShape shape = Shapes.empty();
         for (BlockstateResolver.Placement placement : placements) {
@@ -176,7 +176,7 @@ public abstract class BlockShapeProvider implements DataProvider {
 
     private static Map<String, String> properties(BlockState state) {
         Map<String, String> properties = new HashMap<>();
-        state.getValues().forEach((property, value) -> properties.put(property.getName(), BlockShapes.valueName(property, value)));
+        state.getValues().forEach(value -> properties.put(value.property().getName(), value.valueName()));
         return properties;
     }
 
@@ -191,7 +191,7 @@ public abstract class BlockShapeProvider implements DataProvider {
         public static final int DEFAULT_COLLISION_RESOLUTION = 8;
 
         private final Block block;
-        private @Nullable ResourceLocation collisionModel;
+        private @Nullable Identifier collisionModel;
         private @Nullable IntegerProperty rotation16;
         private int resolution = ShapeGeometry.DEFAULT_RESOLUTION;
         private int collisionResolution = DEFAULT_COLLISION_RESOLUTION;
@@ -204,7 +204,7 @@ public abstract class BlockShapeProvider implements DataProvider {
          * Collision from another model, usually simpler than the drawn one, placed and rotated like
          * the drawn models. Without it, collision is the drawn models at the collision resolution.
          */
-        public Rule collision(ResourceLocation model) {
+        public Rule collision(Identifier model) {
             this.collisionModel = model;
             return this;
         }

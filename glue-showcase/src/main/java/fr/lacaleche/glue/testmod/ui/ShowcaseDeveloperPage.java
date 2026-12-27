@@ -1,6 +1,6 @@
 package fr.lacaleche.glue.testmod.ui;
 
-import com.mojang.blaze3d.opengl.GlTexture;
+import com.mojang.renderpearl.backend.opengl.GlTexture;
 import fr.lacaleche.glue.client.debug.DeveloperMenu;
 import fr.lacaleche.glue.client.debug.FboDebugHud;
 import fr.lacaleche.glue.client.ui.UiPage;
@@ -56,7 +56,7 @@ public final class ShowcaseDeveloperPage implements UiPage {
     }
 
     private static int mainColour() {
-        return Minecraft.getInstance().getMainRenderTarget().getColorTexture() instanceof GlTexture texture
+        return Minecraft.getInstance().gameRenderer.mainRenderTarget().getColorTexture() instanceof GlTexture texture
                 ? texture.glId() : 0;
     }
 }

@@ -11,7 +11,7 @@ val sources = extensions.getByType<SourceSetContainer>()
 val libraries = rootProject.extensions.getByType<VersionCatalogsExtension>().named("libs")
 val main = sources.getByName("main")
 
-// Empty runtime source sets let Loom remap optional mods without adding them to the base client.
+// Empty runtime source sets hold the optional mods without adding them to the base client.
 val sodium = sources.create("sodium") {
     java.setSrcDirs(emptyList<String>())
     resources.setSrcDirs(emptyList<String>())
@@ -22,12 +22,10 @@ val iris = sources.create("iris") {
     resources.setSrcDirs(emptyList<String>())
     runtimeClasspath += sodium.runtimeClasspath
 }
-loom.createRemapConfigurations(sodium)
-loom.createRemapConfigurations(iris)
 
 dependencies {
-    add("modSodiumRuntimeOnly", libraries.findLibrary("sodium").get())
-    add("modIrisRuntimeOnly", libraries.findLibrary("iris").get())
+    add("sodiumRuntimeOnly", libraries.findLibrary("sodium").get())
+    add("irisRuntimeOnly", libraries.findLibrary("iris").get())
     add("irisRuntimeOnly", "org.anarres:jcpp:1.4.14")
     add("irisRuntimeOnly", "io.github.douira:glsl-transformer:3.0.0-pre3")
     add("irisRuntimeOnly", "org.antlr:antlr4-runtime:4.13.1")

@@ -1,7 +1,7 @@
 package fr.lacaleche.glue.client.debug.internal;
 
 import fr.lacaleche.glue.client.ui.UiPage;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -19,10 +19,10 @@ import java.util.function.Supplier;
 public final class DeveloperPages {
 
     private final Map<String, List<Entry>> groups = new LinkedHashMap<>();
-    private final Set<ResourceLocation> ids = new HashSet<>();
+    private final Set<Identifier> ids = new HashSet<>();
     private boolean closed;
 
-    public void register(ResourceLocation id, boolean needsWorld, Supplier<UiPage> page) {
+    public void register(Identifier id, boolean needsWorld, Supplier<UiPage> page) {
         Objects.requireNonNull(id, "id");
         Objects.requireNonNull(page, "page");
         if (this.closed) throw new IllegalStateException("Developer menu pages register before the client starts: " + id);
@@ -49,6 +49,6 @@ public final class DeveloperPages {
      * @param needsWorld whether the page is unavailable while no world is loaded
      * @param page creates the page each time the menu opens
      */
-    public record Entry(ResourceLocation id, boolean needsWorld, Supplier<UiPage> page) {
+    public record Entry(Identifier id, boolean needsWorld, Supplier<UiPage> page) {
     }
 }

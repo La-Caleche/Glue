@@ -1,6 +1,5 @@
 package fr.lacaleche.glue.testmod.blocks.demo;
 
-import com.mojang.serialization.MapCodec;
 import fr.lacaleche.glue.block.GlueBlock;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -25,7 +24,6 @@ import net.minecraft.world.phys.BlockHitResult;
  */
 public class TestShapeBlock extends HorizontalDirectionalBlock implements GlueBlock {
 
-    public static final MapCodec<TestShapeBlock> CODEC = simpleCodec(TestShapeBlock::new);
     public static final int MAX_MODE = 3;
     public static final IntegerProperty MODE = IntegerProperty.create("mode", 0, MAX_MODE);
 
@@ -38,11 +36,6 @@ public class TestShapeBlock extends HorizontalDirectionalBlock implements GlueBl
         this.registerDefaultState(this.stateDefinition.any()
                 .setValue(FACING, Direction.NORTH)
                 .setValue(MODE, 0));
-    }
-
-    @Override
-    protected MapCodec<? extends HorizontalDirectionalBlock> codec() {
-        return CODEC;
     }
 
     @Override
@@ -61,8 +54,8 @@ public class TestShapeBlock extends HorizontalDirectionalBlock implements GlueBl
         if (!level.isClientSide()) {
             int next = (state.getValue(MODE) + 1) % (MAX_MODE + 1);
             level.setBlock(pos, state.setValue(MODE, next), 3);
-            player.displayClientMessage(
-                    Component.literal("§7[Shaper] §f" + MODE_NAMES[next]), true);
+            player.sendOverlayMessage(
+                    Component.literal("§7[Shaper] §f" + MODE_NAMES[next]));
         }
         return InteractionResult.SUCCESS;
     }

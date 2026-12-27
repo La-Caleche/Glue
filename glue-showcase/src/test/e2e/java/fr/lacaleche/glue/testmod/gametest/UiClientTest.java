@@ -1,5 +1,6 @@
 package fr.lacaleche.glue.testmod.gametest;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import fr.lacaleche.glue.client.debug.internal.Framebuffers;
 import fr.lacaleche.glue.client.debug.internal.RaycastPage;
 import fr.lacaleche.glue.client.ui.UiButton;
@@ -24,11 +25,12 @@ import net.minecraft.client.gui.components.AbstractButton;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.client.input.MouseButtonInfo;
 import net.minecraft.client.renderer.texture.AbstractTexture;
 import net.minecraft.client.renderer.texture.TextureManager;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
-import org.lwjgl.glfw.GLFW;
+import net.minecraft.resources.Identifier;
 
 import java.lang.reflect.Field;
 import java.util.List;
@@ -43,8 +45,8 @@ import java.util.function.Predicate;
  * pages, a toggle and a slider driven through real input, the framebuffer viewer listing a registered
  * texture, the raycast overlay switched from its page, Show on HUD, and the texture locations released
  * when the menu closes. Last, a panel screen over the world that keeps running, takes clicks on its rows,
- * hands clicks beside it to its owner and rebuilds its page in place, and its number field, dragged, scrolled and
- * typed into.
+ * hands clicks beside it to its owner and rebuilds its page in place, and its number field, dragged, scrolled,
+ * typed into and left.
  */
 @SuppressWarnings("PMD.TestClassWithoutTestCases")
 @ClientTestSpec("ui")
@@ -62,11 +64,11 @@ public final class UiClientTest implements FabricClientGameTest {
         context.getInput().resizeWindow(1280, 720);
         context.runOnClient(client -> {
             client.options.guiScale().set(2);
-            client.resizeDisplay();
+            client.resizeGui();
         });
         this.titleScreen();
         try (TestSingleplayerContext world = context.worldBuilder().create()) {
-            world.getClientWorld().waitForChunksRender();
+            world.getConnection().waitForChunksRender();
             this.inWorld();
             this.panel();
         } finally {
@@ -76,7 +78,7 @@ public final class UiClientTest implements FabricClientGameTest {
 
     private void titleScreen() {
         this.context.waitForScreen(TitleScreen.class);
-        this.context.getInput().pressKey(GLFW.GLFW_KEY_F8);
+        this.context.getInput().pressKey(InputConstants.KEY_F8);
         this.context.waitFor(client -> menu(client) != null);
         this.context.waitTicks(2);
         this.game.expect("world pages disabled", client -> require(menu(client).children().size() == 2
@@ -84,12 +86,12 @@ public final class UiClientTest implements FabricClientGameTest {
         this.game.expect("glue listed first", client -> require(tabs(client).getFirst().getMessage().getString()
                 .equals(text("glue.developer_menu.framebuffers.title")), "Glue's pages must head the menu"));
         this.context.takeScreenshot("ui-menu-title-screen");
-        this.context.getInput().pressKey(GLFW.GLFW_KEY_F8);
+        this.context.getInput().pressKey(InputConstants.KEY_F8);
         this.context.waitForScreen(TitleScreen.class);
     }
 
     private void inWorld() {
-        this.context.getInput().pressKey(GLFW.GLFW_KEY_F8);
+        this.context.getInput().pressKey(InputConstants.KEY_F8);
         this.context.waitFor(client -> menu(client) != null);
         this.selectPage("glue.developer_menu.framebuffers.title");
         this.game.expect("registered texture listed", client -> require(Framebuffers.INSTANCE.buffers().stream()
@@ -100,13 +102,13 @@ public final class UiClientTest implements FabricClientGameTest {
         double[] track = this.context.computeOnClient(client -> new double[] {
                 slider.getX() + 1, slider.getRight() - 1, slider.getY() + slider.getHeight() / 2.0});
         this.game.movePointer(track[0], track[2]);
-        this.context.getInput().holdMouse(GLFW.GLFW_MOUSE_BUTTON_LEFT);
+        this.context.getInput().holdMouse(InputConstants.MOUSE_BUTTON_LEFT);
         this.game.expect("slider pressed at its start", client -> require(Framebuffers.INSTANCE.gridSize() == 1,
                 "Pressing the grid slider's start must give a 1 by 1 grid"));
         // Minecraft drops pointer motion while its window is unfocused, as it is under the test runner.
-        this.context.runOnClient(client -> client.screen.mouseDragged(track[1], track[2],
-                GLFW.GLFW_MOUSE_BUTTON_LEFT, track[1] - track[0], 0));
-        this.context.getInput().releaseMouse(GLFW.GLFW_MOUSE_BUTTON_LEFT);
+        this.context.runOnClient(client -> client.gui.screen().mouseDragged(leftButton(track[1], track[2]),
+                track[1] - track[0], 0));
+        this.context.getInput().releaseMouse(InputConstants.MOUSE_BUTTON_LEFT);
         this.game.expect("grid slider dragged", client -> require(Framebuffers.INSTANCE.gridSize() == 4,
                 "Dragging the grid slider to its end must give a 4 by 4 grid"));
         this.context.waitTicks(3);
@@ -142,9 +144,9 @@ public final class UiClientTest implements FabricClientGameTest {
                 && textureViews(client) > 0, "Show on HUD must keep the viewer capturing and drawing"));
         this.context.takeScreenshot("ui-framebuffers-hud");
 
-        this.context.getInput().pressKey(GLFW.GLFW_KEY_F8);
+        this.context.getInput().pressKey(InputConstants.KEY_F8);
         this.context.waitFor(client -> menu(client) != null);
-        this.context.getInput().pressKey(GLFW.GLFW_KEY_F8);
+        this.context.getInput().pressKey(InputConstants.KEY_F8);
         this.context.waitForScreen(null);
         this.game.expect("closed menu released", client -> require(Framebuffers.INSTANCE.buffers().isEmpty()
                 && textureViews(client) == 0, "Closing the menu must take the grid off the HUD and free it"));
@@ -187,16 +189,15 @@ public final class UiClientTest implements FabricClientGameTest {
         this.click(toggle);
         this.game.expect("panel toggle clicked", client -> require(value.get(), "Clicking the panel's toggle must set it"));
         this.game.movePointer(20, 20);
-        this.context.getInput().pressMouse(GLFW.GLFW_MOUSE_BUTTON_LEFT);
+        this.context.getInput().pressMouse(InputConstants.MOUSE_BUTTON_LEFT);
         this.game.expect("click beside the panel", client -> require(outside.get() == 1,
                 "A click beside the panel must reach clickedOutside"));
-        this.context.runOnClient(client -> ((UiPanelScreen) client.screen).refresh());
+        this.context.runOnClient(client -> ((UiPanelScreen) client.gui.screen()).refresh());
         this.game.expect("panel refreshed", client -> require(builds.get() == 2
                 && panelControl(client, UiToggle.class) != toggle, "Refreshing the panel must build its page again"));
         this.numberField(number);
         this.context.takeScreenshot("ui-panel");
-        this.context.getInput().pressKey(GLFW.GLFW_KEY_ESCAPE);
-        this.context.waitForScreen(null);
+        this.leaveNumberField(number);
     }
 
     /** Drags the panel's number field ten steps right, scrolls it a step up, then types a value into it. */
@@ -207,29 +208,56 @@ public final class UiClientTest implements FabricClientGameTest {
         double[] centre = this.context.computeOnClient(client -> new double[] {
                 field.getX() + field.getWidth() / 2.0, field.getY() + field.getHeight() / 2.0});
         this.game.movePointer(centre[0], centre[1]);
-        this.context.getInput().holdMouse(GLFW.GLFW_MOUSE_BUTTON_LEFT);
+        this.context.getInput().holdMouse(InputConstants.MOUSE_BUTTON_LEFT);
         // Minecraft drops pointer motion while its window is unfocused, as it is under the test runner.
-        this.context.runOnClient(client -> client.screen.mouseDragged(centre[0] + 20, centre[1],
-                GLFW.GLFW_MOUSE_BUTTON_LEFT, 20, 0));
-        this.context.getInput().releaseMouse(GLFW.GLFW_MOUSE_BUTTON_LEFT);
+        this.context.runOnClient(client -> client.gui.screen().mouseDragged(leftButton(centre[0] + 20, centre[1]),
+                20, 0));
+        this.context.getInput().releaseMouse(InputConstants.MOUSE_BUTTON_LEFT);
         this.game.expect("number field dragged", client -> require(number.get() == 5.0 && !field.isEditing(),
                 "Dragging the number field twenty pixels must move it ten half steps"));
-        this.context.runOnClient(client -> client.screen.mouseScrolled(centre[0], centre[1], 0, 1));
+        this.context.runOnClient(client -> client.gui.screen().mouseScrolled(centre[0], centre[1], 0, 1));
         this.game.expect("number field scrolled", client -> require(number.get() == 5.5,
                 "Scrolling up over the focused number field must move it a step"));
 
         this.game.movePointer(centre[0], centre[1]);
-        this.context.getInput().pressMouse(GLFW.GLFW_MOUSE_BUTTON_LEFT);
+        this.context.getInput().pressMouse(InputConstants.MOUSE_BUTTON_LEFT);
         this.game.expect("number field typing", client -> require(field.isEditing(),
                 "Clicking the number field without a drag must start typing"));
         this.context.getInput().typeChars("-12.25");
-        this.context.getInput().pressKey(GLFW.GLFW_KEY_ENTER);
+        this.context.getInput().pressKey(InputConstants.KEY_RETURN);
         this.game.expect("number field typed", client -> require(number.get() == -12.25 && !field.isEditing(),
                 "Enter must set the typed value"));
     }
 
+    /** Types into the panel's number field and leaves it by a click, by Tab, then by closing the panel. */
+    private void leaveNumberField(AtomicReference<Double> number) {
+        UiNumberField field = this.context.computeOnClient(client -> panelControl(client, UiNumberField.class));
+        this.type(field, "7");
+        this.click(this.context.computeOnClient(client -> panelControl(client, UiToggle.class)));
+        this.game.expect("number field left by a click", client -> require(number.get() == 7.0 && !field.isEditing(),
+                "Clicking another row must set the typed value"));
+
+        this.type(field, "8");
+        this.context.getInput().pressKey(InputConstants.KEY_TAB);
+        this.game.expect("number field left by Tab", client -> require(number.get() == 8.0 && !field.isEditing(),
+                "Tab must set the typed value"));
+
+        this.type(field, "9");
+        this.context.getInput().pressKey(InputConstants.KEY_ESCAPE);
+        this.context.waitForScreen(null);
+        this.game.expect("typed value dropped", client -> require(number.get() == 8.0,
+                "Closing the panel must drop the typed value"));
+    }
+
+    private void type(UiNumberField field, String text) {
+        this.click(field);
+        this.game.expect("number field typing", client -> require(field.isEditing(),
+                "Clicking the number field must start typing"));
+        this.context.getInput().typeChars(text);
+    }
+
     private static <T extends AbstractWidget> T panelControl(Minecraft client, Class<T> type) {
-        return client.screen.children().stream()
+        return client.gui.screen().children().stream()
                 .filter(UiRowList.class::isInstance).map(UiRowList.class::cast)
                 .flatMap(list -> list.children().stream())
                 .flatMap(entry -> entry.children().stream())
@@ -249,7 +277,7 @@ public final class UiClientTest implements FabricClientGameTest {
         double[] centre = this.context.computeOnClient(client -> new double[] {
                 widget.getX() + widget.getWidth() / 2.0, widget.getY() + widget.getHeight() / 2.0});
         this.game.movePointer(centre[0], centre[1]);
-        this.context.getInput().pressMouse(GLFW.GLFW_MOUSE_BUTTON_LEFT);
+        this.context.getInput().pressMouse(InputConstants.MOUSE_BUTTON_LEFT);
     }
 
     /** The first control of a type in the shown page's rows, after a frame has laid them out. */
@@ -273,10 +301,14 @@ public final class UiClientTest implements FabricClientGameTest {
     }
 
     private static Screen menu(Minecraft client) {
-        if (client.screen instanceof UiScreen screen && screen.getTitle().getString().equals(text(MENU_TITLE))) {
+        if (client.gui.screen() instanceof UiScreen screen && screen.getTitle().getString().equals(text(MENU_TITLE))) {
             return screen;
         }
         return null;
+    }
+
+    private static MouseButtonEvent leftButton(double x, double y) {
+        return new MouseButtonEvent(x, y, new MouseButtonInfo(InputConstants.MOUSE_BUTTON_LEFT, 0));
     }
 
     private static boolean blurred() {
@@ -293,7 +325,7 @@ public final class UiClientTest implements FabricClientGameTest {
         try {
             Field field = TextureManager.class.getDeclaredField("byPath");
             field.setAccessible(true);
-            Map<ResourceLocation, AbstractTexture> textures = (Map<ResourceLocation, AbstractTexture>) field.get(
+            Map<Identifier, AbstractTexture> textures = (Map<Identifier, AbstractTexture>) field.get(
                     client.getTextureManager());
             return textures.keySet().stream()
                     .filter(location -> "glue".equals(location.getNamespace())

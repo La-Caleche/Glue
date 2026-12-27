@@ -1,6 +1,6 @@
 # Glue
 
-Glue is a modular Fabric library for Minecraft 1.21.8 using Java 21 and official Mojang mappings. It
+Glue is a modular Fabric library for Minecraft 26.3 and Java 25. It
 provides typed registries, rendering pipelines and post effects, native dialogs, and Fabric client
 GameTest helpers. Colored dynamic lighting lives in [Lumos](https://gitlab.lacaleche.cc/loccamy/java/lumos),
 a separate mod built on Glue; Chromium web interfaces live in [Porthole](https://gitlab.lacaleche.cc/loccamy/java/porthole), which does not
@@ -52,7 +52,7 @@ Then add Glue:
 
 ```kotlin
 dependencies {
-    modImplementation("fr.lacaleche.glue:glue:<version>")
+    implementation("fr.lacaleche.glue:glue:<version>")
 }
 ```
 
@@ -67,7 +67,7 @@ the showcase's `src/test/e2e`, discovered automatically and runnable with
 
 ## Build
 
-The repository requires JDK 21 and read access to the private Maven repository. Credentials can come
+The repository requires JDK 25 and read access to the private Maven repository. Credentials can come
 from `REPOSILITE_TOKEN_NAME` / `REPOSILITE_TOKEN_SECRET`, or from
 `lc.reposilite.readonly.name` / `lc.reposilite.readonly.token` in
 `~/.gradle/gradle.properties`.
@@ -75,7 +75,7 @@ from `REPOSILITE_TOKEN_NAME` / `REPOSILITE_TOKEN_SECRET`, or from
 ```shell
 ./gradlew compileJava test
 ./gradlew libraryJars
-./gradlew remapJar
+./gradlew jar
 ```
 
 <details>
@@ -84,14 +84,14 @@ from `REPOSILITE_TOKEN_NAME` / `REPOSILITE_TOKEN_SECRET`, or from
 ```powershell
 .\gradlew.bat compileJava test
 .\gradlew.bat libraryJars
-.\gradlew.bat remapJar
+.\gradlew.bat jar
 ```
 
 </details>
 
-- `libraryJars` writes the remapped `glue` and `glue-gametest` jars to `build/libs/`.
-- `remapJar` also builds the showcase jar.
-- `check` runs unit tests and static analysis; CI also builds the remapped jars. Live client tests
+- `libraryJars` writes the `glue` and `glue-gametest` jars to `build/libs/`.
+- `jar` also builds the showcase jar.
+- `check` runs unit tests and static analysis; CI also builds the jars. Live client tests
   are explicit `clientTest` tasks.
 
 ## Run the Showcase
@@ -111,7 +111,7 @@ from `REPOSILITE_TOKEN_NAME` / `REPOSILITE_TOKEN_SECRET`, or from
 
 </details>
 
-The client uses `../.run/client`; the dedicated server uses `../.run/server` (relative to the repo root). Launch profiles and client-test
+The client uses `../.run/client-26.3`; the dedicated server uses `../.run/server-26.3` (relative to the repo root). Launch profiles and client-test
 commands are documented in the [showcase README](glue-showcase/README.md). The first server launch
 stops for the Minecraft EULA; set `eula=true` in that profile's `eula.txt` before restarting it.
 Use `runClientSodium` or `runClientIris` for the optional rendering integrations, and
@@ -121,6 +121,6 @@ Use `runClientSodium` or `runClientIris` for the optional rendering integrations
 ## Release
 
 `app.version` in `gradle.properties` is the release version. A pushed tag triggers CI publication of
-`glue` and `glue-gametest` and stores the remapped showcase jar as an artifact. Before tagging, verify
+`glue` and `glue-gametest` and stores the showcase jar as an artifact. Before tagging, verify
 that the tag name exactly matches `app.version`; use an annotated, unprefixed tag to match existing
 releases. Tag `glue-docs` with the same version to publish the matching documentation.

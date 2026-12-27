@@ -1,13 +1,12 @@
 package fr.lacaleche.glue.testmod.blocks.demo;
 
-import com.mojang.serialization.MapCodec;
 import fr.lacaleche.glue.block.GlueBlock;
 import fr.lacaleche.glue.block.IHaveBigOutline;
 import fr.lacaleche.glue.shaper.GlueVoxelShape;
 import fr.lacaleche.glue.testmod.Testmod;
 import fr.lacaleche.glue.testmod.registries.TestBlockEntities;
 import net.minecraft.core.BlockPos;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.BaseEntityBlock;
@@ -30,18 +29,11 @@ import org.jetbrains.annotations.Nullable;
  */
 public class TestOutlineBlock extends BaseEntityBlock implements GlueBlock, IHaveBigOutline {
 
-    public static final MapCodec<TestOutlineBlock> CODEC = simpleCodec(TestOutlineBlock::new);
-
     protected static final VoxelShape SHAPE = Shapes.block();
     protected static final VoxelShape OUTLINE_SHAPE = new GlueVoxelShape(Block.box(3, 0, 3, 13, 16, 13));
 
     public TestOutlineBlock(Properties settings) {
         super(settings);
-    }
-
-    @Override
-    public MapCodec<? extends TestOutlineBlock> codec() {
-        return CODEC;
     }
 
     @Override
@@ -73,7 +65,7 @@ public class TestOutlineBlock extends BaseEntityBlock implements GlueBlock, IHav
     }
 
     @Override
-    public ResourceLocation getOutlineRenderer() {
+    public Identifier getOutlineRenderer() {
         return Testmod.id("example");
     }
 }

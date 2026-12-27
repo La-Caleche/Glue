@@ -1,10 +1,11 @@
 package fr.lacaleche.glue.client.ui;
 
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractButton;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
 import net.minecraft.client.gui.navigation.ScreenRectangle;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.InputWithModifiers;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
@@ -73,30 +74,33 @@ public class UiScreen extends Screen {
 
     @Override
     public void onClose() {
-        this.minecraft.setScreen(this.parent);
+        // Minecraft clears the focus before removed(), which would report what is being typed.
+        this.host.hide();
+        this.minecraft.gui.setScreen(this.parent);
     }
 
     @Override
-    public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        if (this.minecraft.level == null) this.renderPanorama(graphics, partialTick);
+    public void extractBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+        if (this.minecraft.level == null) this.extractPanorama(graphics, partialTick);
 
         graphics.fill(0, 0, this.width, this.height, UiStyle.DEFAULT.backdrop());
+        this.minecraft.gui.hud.extractDeferredSubtitles();
     }
 
     @Override
-    public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
         UiStyle style = UiStyle.DEFAULT;
         fillPanel(graphics, this.layout.sidebar());
         fillPanel(graphics, this.layout.content());
         fillPanel(graphics, this.layout.description());
-        graphics.drawString(this.font, this.title, style.padding(), this.layout.titleY(), style.text());
-        super.render(graphics, mouseX, mouseY, partialTick);
+        graphics.text(this.font, this.title, style.padding(), this.layout.titleY(), style.text());
+        super.extractRenderState(graphics, mouseX, mouseY, partialTick);
 
         int padding = style.padding();
         ScreenRectangle content = this.layout.content();
         Component unavailable = this.host.unavailable();
         if (unavailable != null) {
-            graphics.drawWordWrap(this.font, unavailable, content.left() + padding, content.top() + padding,
+            graphics.textWithWordWrap(this.font, unavailable, content.left() + padding, content.top() + padding,
                     content.width() - 2 * padding, style.muted());
         }
 
@@ -104,7 +108,7 @@ public class UiScreen extends Screen {
         UiRowList rows = this.host.rows();
         Component description = rows != null ? rows.description() : null;
         if (panel != null && description != null) {
-            graphics.drawWordWrap(this.font, description, panel.left() + padding, panel.top() + padding,
+            graphics.textWithWordWrap(this.font, description, panel.left() + padding, panel.top() + padding,
                     panel.width() - 2 * padding, style.muted());
         }
     }
@@ -116,7 +120,7 @@ public class UiScreen extends Screen {
         this.host.show(this.page, this.layout.content(), this.layout.description() == null);
     }
 
-    private static void fillPanel(GuiGraphics graphics, @Nullable ScreenRectangle area) {
+    private static void fillPanel(GuiGraphicsExtractor graphics, @Nullable ScreenRectangle area) {
         if (area == null) return;
 
         graphics.fill(area.left(), area.top(), area.right(), area.bottom(), UiStyle.DEFAULT.panel());
@@ -141,12 +145,12 @@ public class UiScreen extends Screen {
         }
 
         @Override
-        public void onPress() {
+        public void onPress(InputWithModifiers input) {
             UiScreen.this.select(this.target);
         }
 
         @Override
-        protected void renderWidget(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+        protected void extractContents(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
             UiStyle style = UiStyle.DEFAULT;
             boolean selected = this.target.equals(UiScreen.this.page);
             if (selected || this.isHoveredOrFocused()) {
@@ -155,13 +159,13 @@ public class UiScreen extends Screen {
             }
             if (selected) graphics.fill(this.getX(), this.getY(), this.getX() + 2, this.getBottom(), style.accent());
             if (this.isFocused()) {
-                graphics.renderOutline(this.getX(), this.getY(), this.getWidth(), this.getHeight(), style.focus());
+                graphics.outline(this.getX(), this.getY(), this.getWidth(), this.getHeight(), style.focus());
             }
             int color = this.target.unavailableReason() != null ? style.muted() : style.text();
             int textX = this.getX() + 6;
             // Centred on its left edge, the label is clamped to start there: it reads left-aligned.
-            renderScrollingString(graphics, UiScreen.this.font, this.getMessage(), textX, textX, this.getY(),
-                    this.getRight() - 2, this.getBottom(), color);
+            UiStyle.scrollingText(graphics, this.getMessage(), textX, textX, this.getY(), this.getRight() - 2,
+                    this.getBottom(), color);
         }
 
         @Override

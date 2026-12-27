@@ -1,10 +1,11 @@
 package fr.lacaleche.glue.client.debug.internal;
 
-import com.mojang.blaze3d.opengl.GlTexture;
 import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.pipeline.TextureTarget;
 import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.textures.GpuTexture;
+import com.mojang.renderpearl.api.GpuFormat;
+import com.mojang.renderpearl.api.textures.GpuTexture;
+import com.mojang.renderpearl.backend.opengl.GlTexture;
 import fr.lacaleche.glue.client.events.RenderEvents;
 import fr.lacaleche.glue.client.render.gl.SavedGlState;
 import fr.lacaleche.glue.client.ui.UiStyle;
@@ -12,7 +13,7 @@ import fr.lacaleche.glue.client.ui.UiTextureView;
 import fr.lacaleche.glue.compat.RenderCompat;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 
@@ -225,7 +226,7 @@ public final class Framebuffers {
         boolean depth = shown.stream().anyMatch(Buffer::depth);
         if (!color && !depth) return;
 
-        RenderTarget main = Minecraft.getInstance().getMainRenderTarget();
+        RenderTarget main = Minecraft.getInstance().gameRenderer.mainRenderTarget();
         SavedGlState saved = SavedGlState.save();
         try {
             if (color) this.copyColor(main);
@@ -241,7 +242,8 @@ public final class Framebuffers {
 
         if (this.colorCopy == null || this.colorCopy.width != main.width || this.colorCopy.height != main.height) {
             if (this.colorCopy != null) this.colorCopy.destroyBuffers();
-            this.colorCopy = new TextureTarget("Glue framebuffer viewer colour", main.width, main.height, false);
+            this.colorCopy = new TextureTarget("Glue framebuffer viewer colour", main.width, main.height,
+                    GpuFormat.RGBA8_UNORM, null);
         }
         // The encoder's copy, not glCopyImageSubData: that one is GL 4.3, which macOS never reaches.
         GpuTexture copy = this.colorCopy.getColorTexture();
@@ -263,7 +265,8 @@ public final class Framebuffers {
 
         if (this.depthCopy == null || this.depthCopy.width != main.width || this.depthCopy.height != main.height) {
             if (this.depthCopy != null) this.depthCopy.destroyBuffers();
-            this.depthCopy = new TextureTarget("Glue framebuffer viewer depth", main.width, main.height, true);
+            this.depthCopy = new TextureTarget("Glue framebuffer viewer depth", main.width, main.height,
+                    GpuFormat.RGBA8_UNORM, GpuFormat.D32_FLOAT);
         }
         this.depthCopy.copyDepthFrom(main);
         if (this.depthCopy.getDepthTexture() instanceof GlTexture copy) {
@@ -271,7 +274,8 @@ public final class Framebuffers {
         }
     }
 
-    private void free() {
+    /** Frees the copies: the viewer is no longer shown, or the game stops. */
+    public void free() {
         if (this.colorCopy != null) this.colorCopy.destroyBuffers();
         this.colorCopy = null;
         this.depthPreview.free();
@@ -281,16 +285,16 @@ public final class Framebuffers {
         this.iris = false;
     }
 
-    private void renderHud(GuiGraphics graphics) {
+    private void renderHud(GuiGraphicsExtractor graphics) {
         if (!this.onHud) return;
 
         if (this.hudGrid == null) this.hudGrid = new FramebufferGrid(this);
         Font font = Minecraft.getInstance().font;
         int padding = UiStyle.DEFAULT.padding();
         int top = 2 * padding + font.lineHeight;
-        graphics.drawString(font, HUD_HINT, padding, padding, UiStyle.DEFAULT.text());
+        graphics.text(font, HUD_HINT, padding, padding, UiStyle.DEFAULT.text());
         this.hudGrid.setRectangle(graphics.guiWidth() - 2 * padding, graphics.guiHeight() - top - padding, padding, top);
-        this.hudGrid.render(graphics, -1, -1, 0.0F);
+        this.hudGrid.extractRenderState(graphics, -1, -1, 0.0F);
     }
 
     private UiTextureView.@Nullable Texture colorCopyTexture() {
@@ -307,7 +311,7 @@ public final class Framebuffers {
     private static UiTextureView.@Nullable Texture mainSized(int id) {
         if (id <= 0) return null;
 
-        RenderTarget main = Minecraft.getInstance().getMainRenderTarget();
+        RenderTarget main = Minecraft.getInstance().gameRenderer.mainRenderTarget();
         return new UiTextureView.Texture(id, main.width, main.height, true);
     }
 

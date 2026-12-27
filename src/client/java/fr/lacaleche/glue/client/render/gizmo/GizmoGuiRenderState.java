@@ -1,12 +1,12 @@
 package fr.lacaleche.glue.client.render.gizmo;
 
-import com.mojang.blaze3d.pipeline.RenderPipeline;
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 import net.minecraft.client.gui.navigation.ScreenRectangle;
 import net.minecraft.client.gui.render.TextureSetup;
-import net.minecraft.client.gui.render.state.GuiElementRenderState;
 import net.minecraft.client.renderer.RenderPipelines;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.client.renderer.state.gui.GuiElementRenderState;
+import net.minecraft.resources.Identifier;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix3x2f;
 import org.joml.Vector3f;
@@ -20,8 +20,8 @@ import java.util.Arrays;
 final class GizmoGuiRenderState implements GuiElementRenderState {
 
     /** The GUI pipeline without culling: a projected triangle's winding depends on the side it is seen from. */
-    private static final RenderPipeline PIPELINE = RenderPipelines.register(RenderPipeline.builder(RenderPipelines.GUI_SNIPPET)
-            .withLocation(ResourceLocation.fromNamespaceAndPath("glue", "pipeline/gizmo_gui"))
+    static final RenderPipeline PIPELINE = RenderPipelines.register(RenderPipeline.builder(RenderPipelines.GUI_SNIPPET)
+            .withLocation(Identifier.fromNamespaceAndPath("glue", "pipeline/gizmo_gui"))
             .withCull(false)
             .build());
 
@@ -61,14 +61,14 @@ final class GizmoGuiRenderState implements GuiElementRenderState {
     }
 
     @Override
-    public void buildVertices(VertexConsumer consumer, float depth) {
+    public void buildVertices(VertexConsumer consumer) {
         for (int triangle = 0; triangle < this.colors.length; triangle++) {
             int at = triangle * 6;
             int color = this.colors[triangle];
-            consumer.addVertexWith2DPose(this.pose, this.corners[at], this.corners[at + 1], depth).setColor(color);
-            consumer.addVertexWith2DPose(this.pose, this.corners[at + 2], this.corners[at + 3], depth).setColor(color);
-            consumer.addVertexWith2DPose(this.pose, this.corners[at + 4], this.corners[at + 5], depth).setColor(color);
-            consumer.addVertexWith2DPose(this.pose, this.corners[at + 4], this.corners[at + 5], depth).setColor(color);
+            consumer.addVertexWith2DPose(this.pose, this.corners[at], this.corners[at + 1]).setColor(color);
+            consumer.addVertexWith2DPose(this.pose, this.corners[at + 2], this.corners[at + 3]).setColor(color);
+            consumer.addVertexWith2DPose(this.pose, this.corners[at + 4], this.corners[at + 5]).setColor(color);
+            consumer.addVertexWith2DPose(this.pose, this.corners[at + 4], this.corners[at + 5]).setColor(color);
         }
     }
 

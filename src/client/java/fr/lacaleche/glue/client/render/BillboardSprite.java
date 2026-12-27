@@ -35,7 +35,10 @@ public final class BillboardSprite {
         return this;
     }
 
-    /** Emits a camera-facing quad centred at {@code (cx, cy, cz)} in {@code pose} space. */
+    /**
+     * Emits a quad centred at {@code (cx, cy, cz)} in {@code pose} space, facing the last camera given to
+     * {@link #facingCamera}, or lying in the pose's own plane before any.
+     */
     public void emit(VertexConsumer consumer, Matrix4f pose,
                      float cx, float cy, float cz, float halfWidth, float halfHeight,
                      int r, int g, int b, int a, int packedLight) {

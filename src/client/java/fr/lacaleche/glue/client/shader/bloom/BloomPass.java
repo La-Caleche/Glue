@@ -1,6 +1,10 @@
 package fr.lacaleche.glue.client.shader.bloom;
 
 import com.mojang.blaze3d.pipeline.RenderTarget;
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.renderpearl.api.textures.FilterMode;
+import com.mojang.renderpearl.api.textures.GpuSampler;
+import com.mojang.renderpearl.backend.opengl.GlSampler;
 import fr.lacaleche.glue.client.shader.internal.FullscreenPass;
 import fr.lacaleche.glue.client.utils.FramebufferHelper;
 import net.fabricmc.api.EnvType;
@@ -10,6 +14,7 @@ import org.lwjgl.opengl.GL13;
 import org.lwjgl.opengl.GL14;
 import org.lwjgl.opengl.GL20;
 import org.lwjgl.opengl.GL30;
+import org.lwjgl.opengl.GL33;
 
 /**
  * Spreads the bloom source over a chain of mips and adds it to the image. Each level is half the one above, from half
@@ -48,6 +53,8 @@ final class BloomPass {
         GL11.glDisable(GL11.GL_SCISSOR_TEST);
         GL11.glColorMask(true, true, true, true);
         GL13.glActiveTexture(GL13.GL_TEXTURE0);
+        GpuSampler smooth = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR);
+        GL33.glBindSampler(0, ((GlSampler) smooth).getId());
 
         GL11.glDisable(GL11.GL_BLEND);
         GL20.glUseProgram(down);

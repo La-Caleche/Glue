@@ -4,10 +4,11 @@ import fr.lacaleche.glue.client.ui.UiStyle;
 import fr.lacaleche.glue.client.ui.UiTextureView;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.ComponentPath;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
 import net.minecraft.client.gui.navigation.FocusNavigationEvent;
+import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 
@@ -37,11 +38,11 @@ final class FramebufferGrid extends AbstractWidget {
     }
 
     @Override
-    protected void renderWidget(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+    protected void extractWidgetRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
         this.shown.clear();
         this.shown.addAll(this.framebuffers.onGrid());
         if (this.shown.isEmpty()) {
-            graphics.drawString(Minecraft.getInstance().font,
+            graphics.text(Minecraft.getInstance().font,
                     Component.translatable("glue.developer_menu.framebuffers.empty"), this.getX(), this.getY(),
                     UiStyle.DEFAULT.muted());
             return;
@@ -57,7 +58,7 @@ final class FramebufferGrid extends AbstractWidget {
             view.setMessage(Component.literal(this.shown.get(i).name()));
             view.setRectangle(cellWidth, cellHeight, this.getX() + i % size * (cellWidth + GAP),
                     this.getY() + i / size * (cellHeight + GAP));
-            view.render(graphics, mouseX, mouseY, partialTick);
+            view.extractRenderState(graphics, mouseX, mouseY, partialTick);
         }
     }
 
@@ -70,7 +71,7 @@ final class FramebufferGrid extends AbstractWidget {
     }
 
     @Override
-    public boolean mouseClicked(double mouseX, double mouseY, int button) {
+    public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
         return false;
     }
 

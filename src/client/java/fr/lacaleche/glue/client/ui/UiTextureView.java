@@ -3,11 +3,11 @@ package fr.lacaleche.glue.client.ui;
 import fr.lacaleche.glue.client.ui.internal.BorrowedSceneTexture;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.Objects;
@@ -31,17 +31,17 @@ public final class UiTextureView extends AbstractWidget {
         this.source = Objects.requireNonNull(source, "source");
         nextLocation++;
         this.texture = new BorrowedSceneTexture(
-                ResourceLocation.fromNamespaceAndPath("glue", "ui/texture_view_" + nextLocation));
+                Identifier.fromNamespaceAndPath("glue", "ui/texture_view_" + nextLocation));
         this.active = false;
     }
 
     @Override
-    protected void renderWidget(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+    protected void extractWidgetRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
         UiStyle style = UiStyle.DEFAULT;
         Font font = Minecraft.getInstance().font;
         int imageBottom = this.getBottom() - font.lineHeight - 2;
         graphics.fill(this.getX(), this.getY(), this.getRight(), imageBottom, style.control());
-        renderScrollingString(graphics, font, this.getMessage(), this.getX(), imageBottom + 2, this.getRight(),
+        UiStyle.scrollingText(graphics, this.getMessage(), this.getX(), imageBottom + 2, this.getRight(),
                 this.getBottom() + 1, style.muted());
 
         Texture shown = this.source.get();

@@ -4,7 +4,7 @@ import net.fabricmc.fabric.api.particle.v1.FabricParticleTypes;
 import net.minecraft.core.Registry;
 import net.minecraft.core.particles.SimpleParticleType;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 
 import java.util.function.Function;
 
@@ -14,7 +14,7 @@ public class ParticlesRegistry extends GlueRegistry {
         super(modId);
     }
 
-    public ParticlesRegistry(String modId, Function<String, ResourceLocation> idFunction) {
+    public ParticlesRegistry(String modId, Function<String, Identifier> idFunction) {
         super(modId, idFunction);
     }
 

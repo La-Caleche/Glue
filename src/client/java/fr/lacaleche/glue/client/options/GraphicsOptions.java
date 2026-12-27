@@ -6,9 +6,8 @@ import java.util.List;
 import java.util.Objects;
 
 /**
- * The graphics settings pages mods add beside the game's video settings: one button each in the video settings,
- * and one page each in Sodium's settings screen while Sodium is installed. Pages show in the order they were
- * registered.
+ * The graphics settings pages mods add beside the game's video settings, one button each in the video settings.
+ * Pages show in the order they were registered.
  */
 public final class GraphicsOptions {
 

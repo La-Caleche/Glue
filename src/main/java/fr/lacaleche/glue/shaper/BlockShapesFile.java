@@ -1,6 +1,6 @@
 package fr.lacaleche.glue.shaper;
 
-import com.mojang.math.OctahedralGroup;
+import com.mojang.math.Quadrant;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.DataResult;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
@@ -133,7 +133,7 @@ record BlockShapesFile(List<List<AABB>> shapes, List<List<GeometryBox>> geometri
         /** Where the model stands in the block, in block units: the turn applied after the blockstate rotation. */
         Matrix4f transform() {
             Matrix4f rotation = new Matrix4f().rotationY((float) Math.toRadians(-this.turn))
-                    .mul(new Matrix4f(OctahedralGroup.fromXYAngles(
+                    .mul(new Matrix4f(Quadrant.fromXYAngles(
                             BlockstateResolver.quadrant(this.x, "a shapes file"),
                             BlockstateResolver.quadrant(this.y, "a shapes file")).transformation()));
             return ShapeGeometry.aboutCentre(rotation);

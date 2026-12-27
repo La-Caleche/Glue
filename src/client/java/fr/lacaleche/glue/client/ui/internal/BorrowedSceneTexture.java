@@ -1,28 +1,34 @@
 package fr.lacaleche.glue.client.ui.internal;
 
-import com.mojang.blaze3d.opengl.GlTexture;
-import com.mojang.blaze3d.opengl.GlTextureView;
-import com.mojang.blaze3d.textures.GpuTexture;
-import com.mojang.blaze3d.textures.TextureFormat;
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.renderpearl.api.GpuFormat;
+import com.mojang.renderpearl.api.textures.FilterMode;
+import com.mojang.renderpearl.api.textures.GpuTexture;
+import com.mojang.renderpearl.backend.opengl.FrameBufferCache;
+import com.mojang.renderpearl.backend.opengl.GlTexture;
+import com.mojang.renderpearl.backend.opengl.GlTextureView;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.AbstractTexture;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 
 import java.util.Objects;
 
 /** Registers a renderer-owned OpenGL texture without taking ownership of its storage. */
 public final class BorrowedSceneTexture {
 
-    private final ResourceLocation location;
+    /** A borrowed texture is only read, so no framebuffer is ever cached for it. */
+    private static final FrameBufferCache NO_FRAMEBUFFERS = new FrameBufferCache();
+
+    private final Identifier location;
     private int registeredTextureId = -1;
     private int registeredWidth = -1;
     private int registeredHeight = -1;
 
-    public BorrowedSceneTexture(ResourceLocation location) {
+    public BorrowedSceneTexture(Identifier location) {
         this.location = Objects.requireNonNull(location, "location");
     }
 
-    public ResourceLocation location() {
+    public Identifier location() {
         return this.location;
     }
 
@@ -55,17 +61,16 @@ public final class BorrowedSceneTexture {
             ExternalGlTexture texture = new ExternalGlTexture(id, width, height);
             this.texture = texture;
             this.textureView = new ExternalTextureView(texture);
+            // The filter and wrap Minecraft samples its own render targets with.
+            this.sampler = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST);
         }
     }
 
     private static final class ExternalGlTexture extends GlTexture {
 
         private ExternalGlTexture(int id, int width, int height) {
-            super(GpuTexture.USAGE_TEXTURE_BINDING, "glue borrowed texture", TextureFormat.RGBA8,
-                    width, height, 1, 1, id);
-            // The owner keeps its filter and wrap modes: flushing this wrapper's defaults on first bind
-            // would overwrite them for good, since the owner's own texture object never flushes again.
-            this.modesDirty = false;
+            super(GpuTexture.USAGE_TEXTURE_BINDING, "glue borrowed texture", GpuFormat.RGBA8_UNORM,
+                    width, height, 1, 1, id, NO_FRAMEBUFFERS);
         }
 
         @Override
@@ -81,7 +86,7 @@ public final class BorrowedSceneTexture {
     private static final class ExternalTextureView extends GlTextureView {
 
         private ExternalTextureView(GlTexture texture) {
-            super(texture, 0, 1);
+            super(texture, 0, 1, NO_FRAMEBUFFERS);
         }
 
         @Override

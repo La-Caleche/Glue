@@ -1,16 +1,16 @@
 package fr.lacaleche.glue.client.ui;
 
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.narration.NarratedElementType;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.util.ARGB;
 import net.minecraft.util.Mth;
-import org.lwjgl.glfw.GLFW;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -50,7 +50,7 @@ public final class UiSlider extends AbstractWidget {
     }
 
     @Override
-    protected void renderWidget(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+    protected void extractWidgetRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
         UiStyle style = UiStyle.DEFAULT;
         style.drawControl(graphics, this);
         double fraction = (Mth.clamp(this.value.getAsDouble(), this.min, this.max) - this.min) / (this.max - this.min);
@@ -59,26 +59,25 @@ public final class UiSlider extends AbstractWidget {
         graphics.fill(this.getX() + 1, this.getY() + 1, handleX, this.getBottom() - 1, ARGB.color(0x60, style.accent()));
         graphics.fill(handleX, this.getY(), handleX + HANDLE_WIDTH, this.getBottom(),
                 this.active ? style.accent() : style.disabled());
-        renderScrollingString(graphics, Minecraft.getInstance().font, this.valueText(),
-                this.getX() + 2, this.getY(), this.getRight() - 2, this.getBottom(),
-                this.active ? style.text() : style.disabled());
+        UiStyle.scrollingText(graphics, this.valueText(), this.getX() + 2, this.getY(), this.getRight() - 2,
+                this.getBottom(), this.active ? style.text() : style.disabled());
     }
 
     @Override
-    public void onClick(double mouseX, double mouseY) {
-        this.setFromMouse(mouseX);
+    public void onClick(MouseButtonEvent event, boolean doubleClick) {
+        this.setFromMouse(event.x());
     }
 
     @Override
-    protected void onDrag(double mouseX, double mouseY, double dragX, double dragY) {
-        this.setFromMouse(mouseX);
+    protected void onDrag(MouseButtonEvent event, double dragX, double dragY) {
+        this.setFromMouse(event.x());
     }
 
     @Override
-    public boolean keyPressed(int key, int scanCode, int modifiers) {
+    public boolean keyPressed(KeyEvent event) {
         if (!this.active) return false;
 
-        int direction = key == GLFW.GLFW_KEY_RIGHT ? 1 : key == GLFW.GLFW_KEY_LEFT ? -1 : 0;
+        int direction = event.isRight() ? 1 : event.isLeft() ? -1 : 0;
         if (direction == 0) return false;
 
         this.report(this.value.getAsDouble() + direction * this.step);

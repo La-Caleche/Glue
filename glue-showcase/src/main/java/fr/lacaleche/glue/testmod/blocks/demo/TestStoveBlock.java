@@ -1,6 +1,5 @@
 package fr.lacaleche.glue.testmod.blocks.demo;
 
-import com.mojang.serialization.MapCodec;
 import fr.lacaleche.glue.block.GlueBlock;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -23,17 +22,11 @@ import net.minecraft.world.phys.BlockHitResult;
  */
 public class TestStoveBlock extends HorizontalDirectionalBlock implements GlueBlock {
 
-    public static final MapCodec<TestStoveBlock> CODEC = simpleCodec(TestStoveBlock::new);
     public static final BooleanProperty LIT = BlockStateProperties.LIT;
 
     public TestStoveBlock(Properties properties) {
         super(properties);
         this.registerDefaultState(this.stateDefinition.any().setValue(FACING, Direction.NORTH).setValue(LIT, false));
-    }
-
-    @Override
-    protected MapCodec<? extends HorizontalDirectionalBlock> codec() {
-        return CODEC;
     }
 
     @Override

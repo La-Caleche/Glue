@@ -1,4 +1,5 @@
-#version 150
+#version 330
+#extension GL_ARB_separate_shader_objects : require
 
 uniform sampler2D InSampler;
 uniform sampler2D DataSampler;
@@ -15,8 +16,8 @@ layout(std140) uniform ShatteredConfig {
     float FlashIntensity;    // 0.0 = no flash, 1.0 = full white
 };
 
-in vec2 texCoord;
-out vec4 fragColor;
+layout(location = 0) in vec2 texCoord;
+layout(location = 0) out vec4 fragColor;
 
 mat2 rotate2D(float angle) {
     float c = cos(angle);

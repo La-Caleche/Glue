@@ -20,7 +20,7 @@ pluginManagement {
     }
 
     plugins {
-        id("fabric-loom") version settings.providers.gradleProperty("loomVersion")
+        id("net.fabricmc.fabric-loom") version settings.providers.gradleProperty("loomVersion")
         id("fr.lacaleche.caldle") version settings.providers.gradleProperty("caldleVersion")
         id("fr.lacaleche.caldle.dev-dependencies-override") version settings.providers.gradleProperty("caldleVersion")
     }

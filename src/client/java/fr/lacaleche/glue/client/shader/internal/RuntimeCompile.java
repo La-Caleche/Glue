@@ -1,78 +1,95 @@
 package fr.lacaleche.glue.client.shader.internal;
 
-import com.mojang.blaze3d.opengl.GlProgram;
-import com.mojang.blaze3d.opengl.GlRenderPipeline;
-import com.mojang.blaze3d.pipeline.RenderPipeline;
-import com.mojang.blaze3d.preprocessor.GlslPreprocessor;
 import com.mojang.blaze3d.systems.RenderSystem;
-import fr.lacaleche.glue.client.mixin.shader.runtime.GlDeviceAccessor;
-import fr.lacaleche.glue.client.mixin.shader.runtime.GlProgramInvoker;
-import fr.lacaleche.glue.client.render.gl.ProgramCompile;
+import com.mojang.renderpearl.api.pipeline.CompiledRenderPipeline;
+import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+import com.mojang.renderpearl.api.pipeline.ShaderSource;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
+import net.minecraft.client.Minecraft;
+import net.minecraft.util.Util;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
+
 /**
- * One compile and link of a runtime pipeline's two stages, done as the device does, attribute locations
- * included, and put in the device's pipeline cache once it links. The {@link ProgramCompile} underneath compiles
- * in the driver's background where it can, else spread over frames. Render thread only.
+ * One compile of a runtime pipeline by the game's device. Its text is checked and translated in the background; the
+ * driver then compiles it in {@link #finish()}, on the render thread, which waits for it. So {@link #ready()} lets
+ * one compile a frame finish, and compiles started together spread over frames. Render thread only.
  */
 @Environment(EnvType.CLIENT)
 public final class RuntimeCompile {
 
+    /** Whether the driver compiled a pipeline since the last {@link #endFrame()}. */
+    private static boolean finishedThisFrame;
+
     private final RenderPipeline pipeline;
-    private final ProgramCompile compile;
+    private final CompileScope scope = new CompileScope();
+    private final CompletableFuture<CompiledRenderPipeline.Pending> translation;
     private boolean ended;
 
-    private RuntimeCompile(RenderPipeline pipeline, ProgramCompile compile) {
+    private RuntimeCompile(RenderPipeline pipeline, ShaderSource source) {
         this.pipeline = pipeline;
-        this.compile = compile;
+        this.translation = scope.during(() -> RenderSystem.getDevice()
+                .compilePipeline(pipeline, source, scope.wrapping(Util.backgroundExecutor())));
+        translation.whenComplete((pending, failure) -> source.close());
     }
 
-    /**
-     * Starts compiling {@code pipeline} from the expanded {@code vertex} and {@code fragment} sources: handed to
-     * the driver now where it compiles in the background, else at the first {@link #ready()} its turn allows.
-     */
-    public static RuntimeCompile start(RenderPipeline pipeline, String vertex, String fragment) {
-        return new RuntimeCompile(pipeline, ProgramCompile.start(
-                GlslPreprocessor.injectDefines(vertex, pipeline.getShaderDefines()),
-                GlslPreprocessor.injectDefines(fragment, pipeline.getShaderDefines()),
-                pipeline.getVertexFormat().getElementAttributeNames()));
+    /** Starts compiling {@code pipeline} from {@code source}, which is closed once it has been read. */
+    public static RuntimeCompile start(RenderPipeline pipeline, ShaderSource source) {
+        RenderSystem.assertOnRenderThread();
+        return new RuntimeCompile(pipeline, source);
     }
 
-    /** Whether {@link #finish()} returns without waiting on the driver; never waits itself. */
+    /** Lets another compile finish; called as each frame ends. */
+    static void endFrame() {
+        finishedThisFrame = false;
+    }
+
+    /** Whether {@link #finish()} is worth calling now: the text is translated, and the frame has room for a compile. */
     public boolean ready() {
         RenderSystem.assertOnRenderThread();
-        return ended || compile.ready();
+        if (ended) return false;
+        return translation.isDone() && (!finishedThisFrame || refused());
     }
 
     /**
-     * Waits for the driver if it is not done, then puts the linked program in the device's cache, in place of
-     * any earlier one of the pipeline.
+     * Waits for the translation if it is not done, then has the driver compile it.
      *
-     * @return null once the pipeline is in the cache, else the driver's logs, with nothing left allocated
+     * @return the pipeline, which the caller now closes, or null when it did not compile: {@link #log()} says why
      */
-    public @Nullable String finish() {
+    public @Nullable CompiledRenderPipeline finish() {
         RenderSystem.assertOnRenderThread();
         if (ended) throw new IllegalStateException("Compile of " + pipeline.getLocation() + " already finished");
         ended = true;
-        ProgramCompile.Linked linked = compile.finish();
-        if (linked.problems() != null) return linked.problems();
-
-        GlProgram program = GlProgramInvoker.glue$create(linked.program(), pipeline.getLocation().toString());
-        program.setupUniforms(pipeline.getUniforms(), pipeline.getSamplers());
-        GlRenderPipeline previous = ((GlDeviceAccessor) RenderSystem.getDevice()).glue$getPipelineCache()
-                .put(pipeline, new GlRenderPipeline(pipeline, program));
-        if (previous != null && previous.program() != GlProgram.INVALID_PROGRAM)
-            previous.program().close();
-        return null;
+        try {
+            CompiledRenderPipeline.Pending translated = translation.join();
+            if (translated != CompiledRenderPipeline.Pending.NULL) finishedThisFrame = true;
+            return scope.during(translated::finishCompile);
+        } catch (CompletionException e) {
+            scope.add("Couldn't compile pipeline (" + pipeline.getLocation() + "): " + e.getCause());
+            return null;
+        }
     }
 
-    /** Deletes what the compile made so far; nothing reaches the device's cache. */
+    /** What the compiler and the driver said, empty when all went well. */
+    public String log() {
+        return scope.text();
+    }
+
+    /** Drops the compile. The driver compiles nothing more of it, and what the translation made is freed. */
     public void cancel() {
         RenderSystem.assertOnRenderThread();
         if (ended) return;
         ended = true;
-        compile.cancel();
+        scope.abandon();
+        // The game frees a translation only as it finishes, which stops at once for an abandoned one.
+        translation.thenAcceptAsync(translated -> scope.during(translated::finishCompile), Minecraft.getInstance());
+    }
+
+    /** Whether the translation already failed, so that finishing costs nothing. */
+    private boolean refused() {
+        return translation.isCompletedExceptionally() || translation.join() == CompiledRenderPipeline.Pending.NULL;
     }
 }

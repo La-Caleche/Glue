@@ -13,8 +13,9 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 
 /**
- * Shows one {@link UiPage} at a time in a screen: builds it into an area, and when it is hidden removes
- * its widgets, releases its {@link UiTextureView}s' texture locations and closes it.
+ * Shows one {@link UiPage} at a time in a screen: builds it into an area, and when it is hidden drops what is
+ * being typed in its {@link UiNumberField}s, removes its widgets, releases its {@link UiTextureView}s' texture
+ * locations and closes it.
  */
 final class UiPageHost {
 
@@ -45,7 +46,7 @@ final class UiPageHost {
     void hide() {
         if (this.shown == null) return;
 
-        releaseTextures(this.widgets);
+        release(this.widgets);
         this.widgets.forEach(this.removeWidget);
         this.widgets.clear();
         this.rows = null;
@@ -64,12 +65,15 @@ final class UiPageHost {
         return this.unavailable;
     }
 
-    private static void releaseTextures(List<? extends GuiEventListener> listeners) {
+    private static void release(List<? extends GuiEventListener> listeners) {
         for (GuiEventListener listener : listeners) {
             if (listener instanceof UiTextureView view) {
                 view.release();
+            } else if (listener instanceof UiNumberField field) {
+                // Removing a focused field takes its focus away, which would report what is being typed.
+                field.cancelTyping();
             } else if (listener instanceof ContainerEventHandler container) {
-                releaseTextures(container.children());
+                release(container.children());
             }
         }
     }

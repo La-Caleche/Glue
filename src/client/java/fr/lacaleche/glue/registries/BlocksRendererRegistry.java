@@ -2,28 +2,30 @@ package fr.lacaleche.glue.registries;
 
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
-import net.fabricmc.fabric.api.client.rendering.v1.BlockRenderLayerMap;
-import net.fabricmc.fabric.api.client.rendering.v1.ColorProviderRegistry;
-import net.minecraft.client.color.block.BlockColor;
-import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
+import net.fabricmc.fabric.api.client.rendering.v1.BlockColorRegistry;
+import net.minecraft.client.color.block.BlockTintSource;
+import net.minecraft.client.color.block.BlockTintSources;
+import net.minecraft.util.ARGB;
 import net.minecraft.world.level.block.Block;
+
+import java.util.List;
 
 @Environment(EnvType.CLIENT)
 public class BlocksRendererRegistry {
 
-    public void registerCutout(Block... blocks) {
-        BlockRenderLayerMap.putBlocks(ChunkSectionLayer.CUTOUT, blocks);
-    }
-
+    /** Tints a block's faces of tint index 0 with an RGB colour. */
     public void registerTint(Block block, int color) {
-        ColorProviderRegistry.BLOCK.register((state, view, pos, tintIndex) -> color, block);
+        // A tint multiplies the alpha too, and an RGB colour has none.
+        this.registerTint(block, BlockTintSources.constant(ARGB.opaque(color)));
     }
 
+    /** Tints a block's faces of tint index 0 with another block's map colour. */
     public void registerTint(Block block, Block reference) {
-        ColorProviderRegistry.BLOCK.register((state, view, pos, tintIndex) -> reference.defaultMapColor().col, block);
+        this.registerTint(block, reference.defaultMapColor().col);
     }
 
-    public void registerTint(Block block, BlockColor provider) {
-        ColorProviderRegistry.BLOCK.register(provider, block);
+    /** Tints a block's faces of tint index 0 with the ARGB colour the provider gives, alpha included. */
+    public void registerTint(Block block, BlockTintSource provider) {
+        BlockColorRegistry.register(List.of(provider), block);
     }
 }

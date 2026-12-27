@@ -7,8 +7,10 @@ import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
-import org.lwjgl.glfw.GLFW;
+import org.lwjgl.sdl.SDLMouse;
+import org.lwjgl.system.MemoryStack;
 
+import java.nio.FloatBuffer;
 
 public class FpsCameraController extends AbstractCameraController {
 
@@ -21,8 +23,6 @@ public class FpsCameraController extends AbstractCameraController {
     private float camPitch;
     private Vec3 camPos;
 
-    private double prevCursorX;
-    private double prevCursorY;
     private boolean firstCapturedFrame = true;
     private long previousInputTime;
 
@@ -63,12 +63,12 @@ public class FpsCameraController extends AbstractCameraController {
         float deltaX = mouseX - lastMouseX;
         float deltaY = mouseY - lastMouseY;
 
-        if (dragButton == 0) {
+        if (dragButton == InputConstants.MOUSE_BUTTON_LEFT) {
             mouseLook(deltaX, deltaY);
-        } else if (dragButton == 1 || dragButton == 2) {
+        } else if (dragButton == InputConstants.MOUSE_BUTTON_RIGHT || dragButton == InputConstants.MOUSE_BUTTON_MIDDLE) {
             float panScale = 0.02f;
-            Vector3f right = new Vector3f(this.getLeftVector()).negate();
-            Vector3f up = new Vector3f(this.getUpVector());
+            Vector3f right = new Vector3f(this.leftVector()).negate();
+            Vector3f up = new Vector3f(this.upVector());
 
             camPos = camPos.add(
                     right.x * (-deltaX * panScale) + up.x * (deltaY * panScale),
@@ -95,11 +95,11 @@ public class FpsCameraController extends AbstractCameraController {
     private void move(float forward, float up, float right, boolean fast, float frameScale) {
         float speed = moveSpeed * (fast ? FAST_MULTIPLIER : 1.0f) * frameScale;
 
-        Vector3f lookDir = new Vector3f(this.getLookVector());
+        Vector3f lookDir = new Vector3f(this.forwardVector());
         lookDir.y = 0;
         if (lookDir.lengthSquared() > 0.0001f) lookDir.normalize();
 
-        Vector3f rightDir = new Vector3f(this.getLeftVector()).negate();
+        Vector3f rightDir = new Vector3f(this.leftVector()).negate();
         rightDir.y = 0;
         if (rightDir.lengthSquared() > 0.0001f) rightDir.normalize();
 
@@ -136,40 +136,35 @@ public class FpsCameraController extends AbstractCameraController {
                 : Mth.clamp((inputTime - previousInputTime) / 1_000_000_000.0f * 60.0f, 0.0f, 6.0f);
         previousInputTime = inputTime;
 
-        double[] xBuf = new double[1];
-        double[] yBuf = new double[1];
-        GLFW.glfwGetCursorPos(windowHandle, xBuf, yBuf);
-        double cursorX = xBuf[0];
-        double cursorY = yBuf[0];
-
-        if (firstCapturedFrame) {
-            prevCursorX = cursorX;
-            prevCursorY = cursorY;
-            firstCapturedFrame = false;
-        }
-
-        float deltaX = (float) (cursorX - prevCursorX);
-        float deltaY = (float) (cursorY - prevCursorY);
-        prevCursorX = cursorX;
-        prevCursorY = cursorY;
-
-        if (deltaX != 0 || deltaY != 0) {
-            mouseLook(deltaX, deltaY);
-        }
+        lookWithCapturedMouse();
 
         float forward = 0, strafe = 0, vertical = 0;
         boolean sprint = false;
 
-        if (InputConstants.isKeyDown(windowHandle, GLFW.GLFW_KEY_W)) forward += 1;
-        if (InputConstants.isKeyDown(windowHandle, GLFW.GLFW_KEY_S)) forward -= 1;
-        if (InputConstants.isKeyDown(windowHandle, GLFW.GLFW_KEY_A)) strafe -= 1;
-        if (InputConstants.isKeyDown(windowHandle, GLFW.GLFW_KEY_D)) strafe += 1;
-        if (InputConstants.isKeyDown(windowHandle, GLFW.GLFW_KEY_SPACE)) vertical += 1;
-        if (InputConstants.isKeyDown(windowHandle, GLFW.GLFW_KEY_LEFT_SHIFT)) vertical -= 1;
-        if (InputConstants.isKeyDown(windowHandle, GLFW.GLFW_KEY_LEFT_CONTROL)) sprint = true;
+        if (InputConstants.isKeyDown(InputConstants.KEY_W)) forward += 1;
+        if (InputConstants.isKeyDown(InputConstants.KEY_S)) forward -= 1;
+        if (InputConstants.isKeyDown(InputConstants.KEY_A)) strafe -= 1;
+        if (InputConstants.isKeyDown(InputConstants.KEY_D)) strafe += 1;
+        if (InputConstants.isKeyDown(InputConstants.KEY_SPACE)) vertical += 1;
+        if (InputConstants.isKeyDown(InputConstants.KEY_LSHIFT)) vertical -= 1;
+        if (InputConstants.isKeyDown(InputConstants.KEY_LCONTROL)) sprint = true;
 
         if (forward != 0 || strafe != 0 || vertical != 0) {
             move(forward, vertical, strafe, sprint, frameScale);
+        }
+    }
+
+    /**
+     * Turns by the mouse's motion since the last call, which the edges of the window do not stop. The
+     * motion from before the capture is dropped.
+     */
+    private void lookWithCapturedMouse() {
+        try (MemoryStack stack = MemoryStack.stackPush()) {
+            FloatBuffer deltaX = stack.mallocFloat(1);
+            FloatBuffer deltaY = stack.mallocFloat(1);
+            SDLMouse.SDL_GetRelativeMouseState(deltaX, deltaY);
+            if (!firstCapturedFrame) mouseLook(deltaX.get(0), deltaY.get(0));
+            firstCapturedFrame = false;
         }
     }
 

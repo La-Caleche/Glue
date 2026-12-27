@@ -1,6 +1,6 @@
 package fr.lacaleche.glue.client.registries;
 
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import org.jetbrains.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -15,13 +15,13 @@ import java.util.function.Supplier;
  *
  * @param <T> the type of entries stored in this registry
  */
-public class ReloadableRegistry<T> implements Iterable<Map.Entry<ResourceLocation, T>> {
+public class ReloadableRegistry<T> implements Iterable<Map.Entry<Identifier, T>> {
 
     private static final Logger LOGGER = LoggerFactory.getLogger("glue/registry");
 
     private final String name;
-    private final Map<ResourceLocation, T> javaEntries = new LinkedHashMap<>();
-    private volatile Map<ResourceLocation, T> jsonEntries = Collections.emptyMap();
+    private final Map<Identifier, T> javaEntries = new LinkedHashMap<>();
+    private volatile Map<Identifier, T> jsonEntries = Collections.emptyMap();
 
     /** Bumped on every {@link #reload(Map)} so consumers can invalidate caches built from JSON entries. */
     private volatile int version = 0;
@@ -31,7 +31,7 @@ public class ReloadableRegistry<T> implements Iterable<Map.Entry<ResourceLocatio
     }
 
     /** Registers a permanent (Java) entry. Survives resource reloads. */
-    public T register(ResourceLocation id, T value) {
+    public T register(Identifier id, T value) {
         if (javaEntries.containsKey(id)) {
             LOGGER.warn("[Glue] Duplicate Java registration in '{}': {}", name, id);
         }
@@ -40,7 +40,7 @@ public class ReloadableRegistry<T> implements Iterable<Map.Entry<ResourceLocatio
     }
 
     /** Atomically replaces all JSON-loaded entries and bumps {@link #version()}. */
-    public void reload(Map<ResourceLocation, T> entries) {
+    public void reload(Map<Identifier, T> entries) {
         this.jsonEntries = Map.copyOf(entries);
         this.version++;
     }
@@ -56,7 +56,7 @@ public class ReloadableRegistry<T> implements Iterable<Map.Entry<ResourceLocatio
 
     /** Looks up an entry by ID. JSON layer takes priority. */
     @Nullable
-    public T get(ResourceLocation id) {
+    public T get(Identifier id) {
         T json = jsonEntries.get(id);
         if (json != null) return json;
         return javaEntries.get(id);
@@ -72,7 +72,7 @@ public class ReloadableRegistry<T> implements Iterable<Map.Entry<ResourceLocatio
      * @throws IllegalStateException    if the supplier returns null, which would leave the id
      *                                  present but unresolvable
      */
-    public T getOrRegister(ResourceLocation id, Supplier<? extends T> fallback) {
+    public T getOrRegister(Identifier id, Supplier<? extends T> fallback) {
         if (fallback == null) {
             throw new IllegalArgumentException("Fallback supplier for '" + id + "' in registry '" + name + "' must not be null");
         }
@@ -88,29 +88,29 @@ public class ReloadableRegistry<T> implements Iterable<Map.Entry<ResourceLocatio
         return register(id, created);
     }
 
-    public boolean containsKey(ResourceLocation id) {
+    public boolean containsKey(Identifier id) {
         return jsonEntries.containsKey(id) || javaEntries.containsKey(id);
     }
 
     /** Returns a merged, unmodifiable view. JSON overrides Java for same ID. */
-    public Map<ResourceLocation, T> getAll() {
-        Map<ResourceLocation, T> merged = new LinkedHashMap<>(javaEntries);
+    public Map<Identifier, T> getAll() {
+        Map<Identifier, T> merged = new LinkedHashMap<>(javaEntries);
         merged.putAll(jsonEntries);
         return Collections.unmodifiableMap(merged);
     }
 
     /** Number of distinct ids across both layers, without allocating a merged map. */
     public int size() {
-        Map<ResourceLocation, T> json = jsonEntries;
+        Map<Identifier, T> json = jsonEntries;
         int count = json.size();
-        for (ResourceLocation id : javaEntries.keySet()) {
+        for (Identifier id : javaEntries.keySet()) {
             if (!json.containsKey(id)) count++;
         }
         return count;
     }
 
     @Override
-    public Iterator<Map.Entry<ResourceLocation, T>> iterator() {
+    public Iterator<Map.Entry<Identifier, T>> iterator() {
         return getAll().entrySet().iterator();
     }
 

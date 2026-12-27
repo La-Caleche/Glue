@@ -1,5 +1,6 @@
 package fr.lacaleche.glue.gametest;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 import net.minecraft.client.Minecraft;
@@ -7,7 +8,6 @@ import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
-import org.lwjgl.glfw.GLFW;
 
 import java.util.Objects;
 
@@ -73,13 +73,13 @@ public final class ContainerTest {
     @SuppressWarnings("PMD.CompareObjectsWithEquals") // Screen lifetime is identity-based.
     public void close() {
         this.test.context().runOnClient(this::requireCurrent);
-        this.test.context().getInput().pressKey(GLFW.GLFW_KEY_ESCAPE);
-        this.test.context().waitFor(client -> client.screen != this.screen);
+        this.test.context().getInput().pressKey(InputConstants.KEY_ESCAPE);
+        this.test.context().waitFor(client -> client.gui.screen() != this.screen);
     }
 
     @SuppressWarnings("PMD.CompareObjectsWithEquals") // A replacement screen must invalidate this handle.
     private void requireCurrent(Minecraft client) {
-        if (client.screen != this.screen) throw new IllegalStateException("The container screen is no longer open");
+        if (client.gui.screen() != this.screen) throw new IllegalStateException("The container screen is no longer open");
     }
 
     private Slot requireSlot(Minecraft client, int menuIndex) {
@@ -115,11 +115,11 @@ public final class ContainerTest {
         }
 
         public void click() {
-            this.click(GLFW.GLFW_MOUSE_BUTTON_LEFT);
+            this.click(InputConstants.MOUSE_BUTTON_LEFT);
         }
 
         public void rightClick() {
-            this.click(GLFW.GLFW_MOUSE_BUTTON_RIGHT);
+            this.click(InputConstants.MOUSE_BUTTON_RIGHT);
         }
 
         /** Waits for the item and exact count; components are not compared. */
@@ -143,7 +143,7 @@ public final class ContainerTest {
                 if (x < 0 || y < 0 || x >= screen.width || y >= screen.height) {
                     throw new IllegalStateException("Menu slot " + this.menuIndex + " is outside the screen");
                 }
-                // GLFW cursor coordinates are window units, not framebuffer pixels (HiDPI matters).
+                // Cursor coordinates are window units, not framebuffer pixels (HiDPI matters).
                 return new CursorPosition(x * client.getWindow().getScreenWidth() / screen.width,
                         y * client.getWindow().getScreenHeight() / screen.height);
             });

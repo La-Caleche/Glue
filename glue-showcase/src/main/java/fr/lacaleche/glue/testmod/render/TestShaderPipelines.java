@@ -6,7 +6,7 @@ import fr.lacaleche.glue.client.shader.GluePipeline;
 import fr.lacaleche.glue.testmod.TestmodClient;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -43,8 +43,8 @@ public final class TestShaderPipelines {
         if (cachedVersion == version) return cached;
 
         List<Entry> entries = new ArrayList<>();
-        for (Map.Entry<ResourceLocation, GluePipeline> e : GlueClientRegistries.PIPELINES.getAll().entrySet()) {
-            ResourceLocation id = e.getKey();
+        for (Map.Entry<Identifier, GluePipeline> e : GlueClientRegistries.PIPELINES.getAll().entrySet()) {
+            Identifier id = e.getKey();
             if (TestmodClient.MOD_ID.equals(id.getNamespace())) {
                 entries.add(new Entry(id.getPath(), e.getValue()));
             }

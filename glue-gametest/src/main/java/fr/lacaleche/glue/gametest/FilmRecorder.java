@@ -1,17 +1,19 @@
 package fr.lacaleche.glue.gametest;
 
-import com.mojang.blaze3d.buffers.GpuBuffer;
 import com.mojang.blaze3d.pipeline.RenderTarget;
-import com.mojang.blaze3d.systems.CommandEncoder;
-import com.mojang.blaze3d.systems.GpuDevice;
 import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.textures.GpuTexture;
+import com.mojang.renderpearl.api.buffers.GpuBuffer;
+import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
+import com.mojang.renderpearl.api.commands.CommandEncoder;
+import com.mojang.renderpearl.api.commands.GpuFence;
+import com.mojang.renderpearl.api.textures.GpuTexture;
 import fr.lacaleche.glue.gametest.internal.film.FilmView;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
+import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
-import org.lwjgl.opengl.GL11;
+import net.minecraft.gizmos.Gizmos;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -24,8 +26,9 @@ import java.util.Objects;
  * <p>Film time drives the game: before each frame the recorder ticks the game up to that frame's
  * moment, then renders it with a fixed partial tick, reads it back and hands it to ffmpeg. The output
  * is the same whatever the machine's speed; recording runs at real time or slower. While recording,
- * the window has the film's size, the HUD and hand are hidden and view bobbing is off; closing the
- * recorder restores them. Call it on the Fabric test thread, with a world loaded and no screen open.
+ * the window has the film's size, the HUD and hand are hidden, view bobbing is off and new chunk
+ * sections show at once instead of fading in on the wall clock; closing the recorder restores them.
+ * Call it on the Fabric test thread, with a world loaded and no screen open.
  */
 @Environment(EnvType.CLIENT)
 @SuppressWarnings("PMD.TestClassWithoutTestCases") // Test support, not a JUnit test class.
@@ -41,8 +44,9 @@ public final class FilmRecorder implements AutoCloseable {
     private final int fps;
     private final int restoredWidth;
     private final int restoredHeight;
-    private final boolean restoredHideGui;
+    private final boolean restoredHudHidden;
     private final boolean restoredBobView;
+    private final double restoredChunkFade;
     private final byte[] pixels;
     private GpuBuffer readback;
     private FilmEncoder encoder;
@@ -61,8 +65,9 @@ public final class FilmRecorder implements AutoCloseable {
         int[] window = context.computeOnClient(client -> new int[]{client.getWindow().getWidth(), client.getWindow().getHeight()});
         this.restoredWidth = window[0];
         this.restoredHeight = window[1];
-        this.restoredHideGui = context.computeOnClient(client -> client.options.hideGui);
+        this.restoredHudHidden = context.computeOnClient(client -> client.gui.hud.isHidden());
         this.restoredBobView = context.computeOnClient(client -> client.options.bobView().get());
+        this.restoredChunkFade = context.computeOnClient(client -> client.options.chunkSectionFadeInTime().get());
     }
 
     /** Finishes the file and restores the window and options, even after a failed recording. */
@@ -76,8 +81,9 @@ public final class FilmRecorder implements AutoCloseable {
             this.context.runOnClient(client -> {
                 FilmView.clear();
                 if (this.readback != null) this.readback.close();
-                client.options.hideGui = this.restoredHideGui;
+                setHudHidden(client, this.restoredHudHidden);
                 client.options.bobView().set(this.restoredBobView);
+                client.options.chunkSectionFadeInTime().set(this.restoredChunkFade);
             });
             this.context.getInput().resizeWindow(this.restoredWidth, this.restoredHeight);
         }
@@ -121,7 +127,8 @@ public final class FilmRecorder implements AutoCloseable {
         float ticksPerFrame = (float) TICKS_PER_SECOND / this.fps;
         this.context.runOnClient(client -> {
             FilmView.show(pose, partialTick, ticksPerFrame);
-            this.render(client);
+            renderFrame(client, FilmView.delta());
+            this.readFrame(client);
         });
         this.encoder.write(this.pixels);
         this.frames++;
@@ -129,25 +136,26 @@ public final class FilmRecorder implements AutoCloseable {
     }
 
     @SuppressWarnings("PMD.CloseResource") // The main render target owns its color texture.
-    private void render(Minecraft client) {
-        RenderTarget target = client.getMainRenderTarget();
+    private void readFrame(Minecraft client) {
+        RenderTarget target = client.gameRenderer.mainRenderTarget();
         if (target.width != this.width || target.height != this.height) {
             throw new IllegalStateException("The framebuffer is " + target.width + "x" + target.height
                     + ", not the film's " + this.width + "x" + this.height);
         }
-        GpuDevice device = RenderSystem.getDevice();
-        CommandEncoder commands = device.createCommandEncoder();
-        GpuTexture color = target.getColorTexture();
-        commands.clearColorAndDepthTextures(color, 0, target.getDepthTexture(), 1.0);
-        client.gameRenderer.render(FilmView.delta(), true);
+        CommandEncoder commands = RenderSystem.getDevice().createCommandEncoder();
         boolean[] read = new boolean[1];
-        commands.copyTextureToBuffer(color, this.readback, 0, () -> {
-            try (GpuBuffer.MappedView view = commands.mapBuffer(this.readback, true, false)) {
+        commands.copyTextureToBuffer(target.getColorTexture(), this.readback, 0, () -> {
+            try (GpuBufferSlice.MappedView view = this.readback.map(true, false)) {
                 view.data().get(0, this.pixels);
             }
             read[0] = true;
         }, 0);
-        GL11.glFinish();
+        try (GpuFence frame = commands.createFence()) {
+            commands.submit();
+            frame.awaitCompletion(GpuFence.NO_TIMEOUT);
+        }
+        RenderSystem.getDynamicUniforms().reset();
+        client.levelRenderer.endFrame();
         RenderSystem.executePendingTasks();
         if (!read[0]) throw new IllegalStateException("The frame readback did not complete");
     }
@@ -155,17 +163,37 @@ public final class FilmRecorder implements AutoCloseable {
     private void open() {
         this.context.getInput().resizeWindow(this.width, this.height);
         this.context.runOnClient(client -> {
-            client.options.hideGui = true;
+            setHudHidden(client, true);
             client.options.bobView().set(false);
-            RenderTarget target = client.getMainRenderTarget();
-            GpuTexture color = target.getColorTexture();
-            if (color == null || color.getFormat().pixelSize() != 4) {
+            client.options.chunkSectionFadeInTime().set(0.0);
+            GpuTexture color = client.gameRenderer.mainRenderTarget().getColorTexture();
+            if (color == null || color.getFormat().blockSize() != 4) {
                 throw new IllegalStateException("The main framebuffer is not RGBA8");
             }
             this.readback = RenderSystem.getDevice().createBuffer(() -> "Glue film readback",
                     GpuBuffer.USAGE_MAP_READ | GpuBuffer.USAGE_COPY_DST, this.pixels.length);
         });
         this.encoder = FilmEncoder.open(this.output, this.width, this.height, this.fps);
+    }
+
+    /**
+     * Updates, extracts and draws one frame at {@code delta}, in the order of the game's own
+     * {@code Minecraft.renderFrame}, without presenting it.
+     */
+    private static void renderFrame(Minecraft client, DeltaTracker delta) {
+        try (Gizmos.TemporaryCollection ignored = client.levelExtractor.collectPerFrameMainThreadGizmos()) {
+            if (client.level != null) client.level.update();
+            client.gameRenderer.update(delta);
+            client.pick(delta.getGameTimeDeltaPartialTick(false));
+            client.gameRenderer.extract(delta, true);
+        }
+        try (Gizmos.TemporaryCollection ignored = client.levelRenderer.collectPerFrameRenderThreadGizmos()) {
+            client.gameRenderer.render();
+        }
+    }
+
+    private static void setHudHidden(Minecraft client, boolean hidden) {
+        if (client.gui.hud.isHidden() != hidden) client.gui.hud.toggle();
     }
 
     /**

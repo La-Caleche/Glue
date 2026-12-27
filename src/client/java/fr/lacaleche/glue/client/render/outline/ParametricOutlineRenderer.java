@@ -2,6 +2,7 @@ package fr.lacaleche.glue.client.render.outline;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import fr.lacaleche.glue.client.render.WorldLines;
 import fr.lacaleche.glue.math.Color;
 import net.minecraft.util.Mth;
 import net.minecraft.world.phys.shapes.Shapes;
@@ -32,6 +33,7 @@ public class ParametricOutlineRenderer extends SimpleBlockOutlineRenderer {
         float g = color.getGreen() / 255.0f;
         float b = color.getBlue() / 255.0f;
         float a = this.alpha;
+        float width = WorldLines.width();
 
         edges.accept((x1, y1, z1, x2, y2, z2) -> {
             float xDiff = (float) (x2 - x1);
@@ -46,10 +48,12 @@ public class ParametricOutlineRenderer extends SimpleBlockOutlineRenderer {
 
             consumer.addVertex(transform.pose(), (float) x1, (float) y1, (float) z1)
                     .setColor(r, g, b, a)
-                    .setNormal(transform, xDiff, yDiff, zDiff);
+                    .setNormal(transform, xDiff, yDiff, zDiff)
+                    .setLineWidth(width);
             consumer.addVertex(transform.pose(), (float) x2, (float) y2, (float) z2)
                     .setColor(r, g, b, a)
-                    .setNormal(transform, xDiff, yDiff, zDiff);
+                    .setNormal(transform, xDiff, yDiff, zDiff)
+                    .setLineWidth(width);
         });
     }
 }

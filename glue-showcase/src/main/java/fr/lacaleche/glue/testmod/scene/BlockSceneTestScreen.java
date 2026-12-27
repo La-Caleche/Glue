@@ -1,5 +1,6 @@
 package fr.lacaleche.glue.testmod.scene;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import fr.lacaleche.glue.client.camera.OrbitCameraController;
 import fr.lacaleche.glue.client.render.scene.BlockSceneRenderer;
 import fr.lacaleche.glue.client.ui.UiButton;
@@ -8,11 +9,12 @@ import fr.lacaleche.glue.client.ui.UiRowList;
 import fr.lacaleche.glue.client.ui.UiSlider;
 import fr.lacaleche.glue.client.viewport.AbstractViewportScreen;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.KeyEvent;
 import net.minecraft.network.chat.Component;
 import org.joml.Vector3f;
-import org.lwjgl.glfw.GLFW;
+import org.lwjgl.sdl.SDLScancode;
 
 import java.util.function.DoubleConsumer;
 import java.util.function.DoubleSupplier;
@@ -25,7 +27,7 @@ public final class BlockSceneTestScreen extends AbstractViewportScreen<OrbitCame
     private UiRowList panel;
 
     public BlockSceneTestScreen() {
-        this(Minecraft.getInstance().screen);
+        this(Minecraft.getInstance().gui.screen());
     }
 
     public BlockSceneTestScreen(Screen parent) {
@@ -78,40 +80,41 @@ public final class BlockSceneTestScreen extends AbstractViewportScreen<OrbitCame
     }
 
     @Override
-    public boolean keyPressed(int key, int scanCode, int modifiers) {
-        if (key == GLFW.GLFW_KEY_EQUAL || key == GLFW.GLFW_KEY_KP_ADD) {
+    public boolean keyPressed(KeyEvent event) {
+        int key = event.key();
+        if (key == InputConstants.KEY_EQUALS || key == InputConstants.KEY_ADD) {
             this.renderer.setHalfExtentX(this.renderer.getHalfExtentX() + 1);
             this.renderer.setHalfExtentZ(this.renderer.getHalfExtentZ() + 1);
             return true;
         }
-        if (key == GLFW.GLFW_KEY_MINUS || key == GLFW.GLFW_KEY_KP_SUBTRACT) {
+        if (key == InputConstants.KEY_MINUS || key == SDLScancode.SDL_SCANCODE_KP_MINUS) {
             this.renderer.setHalfExtentX(Math.max(1, this.renderer.getHalfExtentX() - 1));
             this.renderer.setHalfExtentZ(Math.max(1, this.renderer.getHalfExtentZ() - 1));
             return true;
         }
-        if (key == GLFW.GLFW_KEY_PAGE_UP) {
+        if (key == InputConstants.KEY_PAGEUP) {
             this.renderer.setMaxY(this.renderer.getMaxY() + 1);
             return true;
         }
-        if (key == GLFW.GLFW_KEY_PAGE_DOWN) {
+        if (key == InputConstants.KEY_PAGEDOWN) {
             this.renderer.setMinY(this.renderer.getMinY() - 1);
             return true;
         }
-        if (key == GLFW.GLFW_KEY_HOME) {
+        if (key == InputConstants.KEY_HOME) {
             this.cameraController.reset();
             return true;
         }
-        return super.keyPressed(key, scanCode, modifiers);
+        return super.keyPressed(event);
     }
 
     @Override
-    protected void renderHud(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+    protected void renderHud(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
         ScenePanel.renderHud(graphics, this.font, this.panel, "LMB: Orbit | RMB: Pan | Wheel: Zoom | Esc: Back");
     }
 
     @Override
     public void onClose() {
-        this.minecraft.setScreen(this.parent);
+        this.minecraft.gui.setScreen(this.parent);
     }
 
     @Override

@@ -5,7 +5,7 @@ import fr.lacaleche.glue.client.render.gl.ProgramCompile;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 import net.minecraft.client.Minecraft;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.resources.Resource;
 import org.jetbrains.annotations.ApiStatus;
 import org.lwjgl.opengl.GL11;
@@ -86,7 +86,7 @@ public final class FullscreenPass {
     }
 
     private static String source(String file) {
-        ResourceLocation location = ResourceLocation.fromNamespaceAndPath("glue", "shaders/internal/" + file);
+        Identifier location = Identifier.fromNamespaceAndPath("glue", "shaders/internal/" + file);
         Optional<Resource> resource = Minecraft.getInstance().getResourceManager().getResource(location);
         if (resource.isEmpty()) {
             LOGGER.error("[Glue] Missing internal shader resource: {}", location);

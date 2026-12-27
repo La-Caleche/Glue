@@ -6,7 +6,7 @@ import net.minecraft.core.component.DataComponentType;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 
 import java.util.function.Function;
 import java.util.function.UnaryOperator;
@@ -17,7 +17,7 @@ public class DataComponentTypesRegistry extends GlueRegistry {
         super(modId);
     }
 
-    public DataComponentTypesRegistry(String modId, Function<String, ResourceLocation> idFunction) {
+    public DataComponentTypesRegistry(String modId, Function<String, Identifier> idFunction) {
         super(modId, idFunction);
     }
 

@@ -2,7 +2,7 @@ package fr.lacaleche.glue.registries;
 
 import net.minecraft.core.Registry;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 
 import java.util.function.Function;
 
@@ -12,7 +12,7 @@ public class RegistryKeys extends GlueRegistry {
         super(modId);
     }
 
-    public RegistryKeys(String modId, Function<String, ResourceLocation> idFunction) {
+    public RegistryKeys(String modId, Function<String, Identifier> idFunction) {
         super(modId, idFunction);
     }
 

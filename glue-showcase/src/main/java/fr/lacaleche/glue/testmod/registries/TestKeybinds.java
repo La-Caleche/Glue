@@ -1,9 +1,9 @@
 package fr.lacaleche.glue.testmod.registries;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import fr.lacaleche.glue.registries.KeybindingsRegistry;
 import fr.lacaleche.glue.testmod.TestmodClient;
 import fr.lacaleche.glue.testmod.ui.ShowcaseMenu;
-import org.lwjgl.glfw.GLFW;
 
 /**
  * Demonstrates Glue's {@link KeybindingsRegistry} without reserving a key for every demo.
@@ -23,8 +23,8 @@ public final class TestKeybinds {
         keybindings = new KeybindingsRegistry(TestmodClient.MOD_ID, TestmodClient::id);
         keybindings.register(
                 "open_showcase_menu",
-                "key.categories.glue_test",
-                GLFW.GLFW_KEY_R,
+                "main",
+                InputConstants.KEY_R,
                 client -> ShowcaseMenu.open()
         );
     }

@@ -1,6 +1,6 @@
 package fr.lacaleche.glue.client.render.gizmo;
 
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix3x2f;
 import org.joml.Quaternionf;
@@ -251,12 +251,12 @@ public final class Gizmo {
      * Draws the gizmo into a screen, over what was drawn before and under what is drawn after. For a
      * gizmo in the world, use {@link WorldGizmos#show}.
      */
-    public void render(GuiGraphics graphics, GizmoView view) {
+    public void render(GuiGraphicsExtractor graphics, GizmoView view) {
         GizmoMesh mesh = this.mesh(view);
         if (mesh == null || mesh.size() == 0) return;
 
         graphics.nextStratum();
-        graphics.guiRenderState.submitGuiElement(new GizmoGuiRenderState(new Matrix3x2f(graphics.pose()), mesh, view));
+        graphics.guiRenderState.addGuiElement(new GizmoGuiRenderState(new Matrix3x2f(graphics.pose()), mesh, view));
         graphics.nextStratum();
     }
 

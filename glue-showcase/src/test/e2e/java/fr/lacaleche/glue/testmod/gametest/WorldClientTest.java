@@ -37,11 +37,11 @@ public abstract class WorldClientTest implements FabricClientGameTest {
                 player.getAbilities().flying = true;
                 player.onUpdateAbilities();
             });
-            world.getClientWorld().waitForChunksRender();
+            world.getConnection().waitForChunksRender();
             context.getInput().resizeWindow(1280, 720);
             context.runOnClient(client -> {
                 client.options.guiScale().set(2);
-                client.resizeDisplay();
+                client.resizeGui();
             });
             try {
                 this.test();

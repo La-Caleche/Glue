@@ -1,7 +1,6 @@
 package fr.lacaleche.glue.client.ui;
 
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractButton;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
 import net.minecraft.network.chat.CommonComponents;
@@ -20,14 +19,15 @@ abstract class FlatButton extends AbstractButton {
     }
 
     @Override
-    protected void renderWidget(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+    protected void extractContents(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
         UiStyle style = UiStyle.DEFAULT;
         style.drawControl(graphics, this);
         Component value = this.value();
-        Component shown = value != null ? value : this.getMessage();
+        // An inactive button's getMessage() carries vanilla's grey, which would win over the style's.
+        Component shown = value != null ? value : this.message;
         int color = this.active ? this.valueColor(style) : style.disabled();
-        renderScrollingString(graphics, Minecraft.getInstance().font, shown,
-                this.getX() + TEXT_MARGIN, this.getY(), this.getRight() - TEXT_MARGIN, this.getBottom(), color);
+        UiStyle.scrollingText(graphics, shown, this.getX() + TEXT_MARGIN, this.getY(), this.getRight() - TEXT_MARGIN,
+                this.getBottom(), color);
     }
 
     @Override

@@ -83,7 +83,7 @@ public final class ShapesClientTest extends WorldClientTest {
             checkChair("client", client.level, chairRow);
             checkStove("client", client.level, stoveRow);
             for (BlockState chair : chairs) {
-                boolean turned = client.getBlockRenderer().getBlockModel(chair) instanceof TransformedBlockModel;
+                boolean turned = client.getModelManager().getBlockStateModelSet().get(chair) instanceof TransformedBlockModel;
                 require(turned == (chair.getValue(TestChairBlock.ROTATION) != 0),
                         chair + (turned ? " is" : " is not") + " drawn through a turned model");
             }

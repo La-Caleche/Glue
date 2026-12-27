@@ -5,7 +5,7 @@ import fr.lacaleche.glue.client.render.outline.GlueOutlineRenderer;
 import fr.lacaleche.glue.client.render.outline.SimpleBlockOutlineRenderer;
 import fr.lacaleche.glue.registries.GlueRegistry;
 import fr.lacaleche.glue.registries.OutlineRendererRegistry;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 
 import java.util.function.Function;
 
@@ -19,7 +19,7 @@ public class GlueOutlineRenderers extends GlueRegistry {
         super(modId);
     }
 
-    public GlueOutlineRenderers(String modId, Function<String, ResourceLocation> idFunction) {
+    public GlueOutlineRenderers(String modId, Function<String, Identifier> idFunction) {
         super(modId, idFunction);
     }
 

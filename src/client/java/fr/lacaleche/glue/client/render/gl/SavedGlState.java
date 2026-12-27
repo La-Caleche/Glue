@@ -1,11 +1,17 @@
 package fr.lacaleche.glue.client.render.gl;
 
-import com.mojang.blaze3d.opengl.GlStateManager;
-import com.mojang.blaze3d.systems.RenderSystem;
-import fr.lacaleche.glue.client.mixin.shader.capture.GlCommandEncoderAccessor;
+import com.mojang.renderpearl.backend.opengl.GlStateManager;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
-import org.lwjgl.opengl.*;
+import org.lwjgl.opengl.GL11;
+import org.lwjgl.opengl.GL13;
+import org.lwjgl.opengl.GL14;
+import org.lwjgl.opengl.GL15;
+import org.lwjgl.opengl.GL20;
+import org.lwjgl.opengl.GL30;
+import org.lwjgl.opengl.GL33;
+
+import java.util.Arrays;
 
 /**
  * A snapshot of the OpenGL state a raw GL pass may touch, restored afterwards.
@@ -23,11 +29,14 @@ import org.lwjgl.opengl.*;
  * }</pre>
  *
  * <p>The snapshot covers the program, read and draw framebuffers and draw buffers, read buffer,
- * vertex array and array buffer, blend, depth, cull, scissor, colour mask, viewport, clear colour,
- * the active texture unit and the 2D texture bound on units 0 to 12. A pass that binds a 2D-array or
- * 3D texture, or a 2D texture on a higher unit, saves those units with {@link SavedTextureBindings};
- * anything else a pass changes, it restores itself. Save and restore on the render thread, around the
- * pass only.</p>
+ * vertex array and array buffer, blend, depth, cull, scissor, colour masks, viewport, clear colour,
+ * the active texture unit, and the 2D texture and sampler object bound on units 0 to 12. A pass that
+ * binds a 2D-array or 3D texture, or any texture on a higher unit, saves those units with
+ * {@link SavedTextureBindings}; anything else a pass changes, it restores itself. Save and restore on
+ * the render thread, around the pass only.</p>
+ *
+ * <p>Saving also unbinds the sampler objects of those units. The game leaves its own bound, and they
+ * would replace the filter and wrap modes a raw pass set on its textures.</p>
  */
 @Environment(EnvType.CLIENT)
 public final class SavedGlState {
@@ -48,76 +57,61 @@ public final class SavedGlState {
      */
     private static final int MANAGED_TEXTURE_UNITS = 12;
 
-    private final int program;
-    private final int drawFbo;
-    private final int readFbo;
-    private final int[] drawBuffers;
-    private final int readBuffer;
-    private final int vao;
-    private final int arrayBuffer;
-    private final boolean blend;
-    private final int blendSrcRgb;
-    private final int blendDstRgb;
-    private final int blendSrcAlpha;
-    private final int blendDstAlpha;
-    private final int blendEquationRgb;
-    private final int blendEquationAlpha;
-    private final boolean depth;
-    private final boolean depthWrite;
-    private final int depthFunc;
-    private final boolean cull;
-    private final boolean scissor;
-    private final boolean colorRed;
-    private final boolean colorGreen;
-    private final boolean colorBlue;
-    private final boolean colorAlpha;
-    private final int activeTexture;
-    private final int[] viewport;
-    private final int[] scissorBox;
-    private final float[] clearColor;
-    private final int[] textures;
+    /** How many draw buffers have a blend switch and a colour mask of their own, in {@link GlStateManager} too. */
+    private static final int DRAW_BUFFERS = 8;
 
-    private SavedGlState(
-            int program, int drawFbo, int readFbo, int[] drawBuffers, int readBuffer,
-            int vao, int arrayBuffer,
-            boolean blend, int blendSrcRgb, int blendDstRgb, int blendSrcAlpha, int blendDstAlpha,
-            int blendEquationRgb, int blendEquationAlpha,
-            boolean depth, boolean depthWrite, int depthFunc,
-            boolean cull,
-            boolean scissor,
-            boolean colorRed, boolean colorGreen, boolean colorBlue, boolean colorAlpha,
-            int activeTexture,
-            int[] viewport, int[] scissorBox, float[] clearColor,
-            int[] textures
-    ) {
-        this.program = program;
-        this.drawFbo = drawFbo;
-        this.readFbo = readFbo;
-        this.drawBuffers = drawBuffers;
-        this.readBuffer = readBuffer;
-        this.vao = vao;
-        this.arrayBuffer = arrayBuffer;
-        this.blend = blend;
-        this.blendSrcRgb = blendSrcRgb;
-        this.blendDstRgb = blendDstRgb;
-        this.blendSrcAlpha = blendSrcAlpha;
-        this.blendDstAlpha = blendDstAlpha;
-        this.blendEquationRgb = blendEquationRgb;
-        this.blendEquationAlpha = blendEquationAlpha;
-        this.depth = depth;
-        this.depthWrite = depthWrite;
-        this.depthFunc = depthFunc;
-        this.cull = cull;
-        this.scissor = scissor;
-        this.colorRed = colorRed;
-        this.colorGreen = colorGreen;
-        this.colorBlue = colorBlue;
-        this.colorAlpha = colorAlpha;
-        this.activeTexture = activeTexture;
-        this.viewport = viewport;
-        this.scissorBox = scissorBox;
-        this.clearColor = clearColor;
-        this.textures = textures;
+    /** A never-rendered scratch texture used as a throwaway bind target; one per process. */
+    private static int scratchTex = -1;
+
+    private final int program = GL11.glGetInteger(GL20.GL_CURRENT_PROGRAM);
+    private final int drawFbo = GL11.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING);
+    private final int readFbo = GL11.glGetInteger(GL30.GL_READ_FRAMEBUFFER_BINDING);
+    private final int[] drawBuffers = readDrawBuffers();
+    private final int readBuffer = GL11.glGetInteger(GL11.GL_READ_BUFFER);
+    private final int vao = GL11.glGetInteger(GL30.GL_VERTEX_ARRAY_BINDING);
+    private final int arrayBuffer = GL11.glGetInteger(GL15.GL_ARRAY_BUFFER_BINDING);
+    private final boolean[] blend = new boolean[DRAW_BUFFERS];
+    private final int blendSrcRgb = GL11.glGetInteger(GL14.GL_BLEND_SRC_RGB);
+    private final int blendDstRgb = GL11.glGetInteger(GL14.GL_BLEND_DST_RGB);
+    private final int blendSrcAlpha = GL11.glGetInteger(GL14.GL_BLEND_SRC_ALPHA);
+    private final int blendDstAlpha = GL11.glGetInteger(GL14.GL_BLEND_DST_ALPHA);
+    private final int blendEquationRgb = GL11.glGetInteger(GL20.GL_BLEND_EQUATION_RGB);
+    private final int blendEquationAlpha = GL11.glGetInteger(GL20.GL_BLEND_EQUATION_ALPHA);
+    private final boolean depth = GL11.glIsEnabled(GL11.GL_DEPTH_TEST);
+    private final boolean depthWrite = GL11.glGetBoolean(GL11.GL_DEPTH_WRITEMASK);
+    private final int depthFunc = GL11.glGetInteger(GL11.GL_DEPTH_FUNC);
+    private final boolean cull = GL11.glIsEnabled(GL11.GL_CULL_FACE);
+    private final boolean scissor = GL11.glIsEnabled(GL11.GL_SCISSOR_TEST);
+    /** Each draw buffer's mask, in the bits {@link GlStateManager} takes: red is 1, green 2, blue 4, alpha 8. */
+    private final int[] colorMasks = new int[DRAW_BUFFERS];
+    private final int[] viewport = new int[4];
+    private final int[] scissorBox = new int[4];
+    private final float[] clearColor = new float[4];
+    private final int activeTexture = GL11.glGetInteger(GL13.GL_ACTIVE_TEXTURE);
+    private final int[] textures = new int[TEXTURE_UNITS];
+    private final int[] samplers = new int[TEXTURE_UNITS];
+
+    private SavedGlState() {
+        GL11.glGetIntegerv(GL11.GL_VIEWPORT, viewport);
+        GL11.glGetIntegerv(GL11.GL_SCISSOR_BOX, scissorBox);
+        GL11.glGetFloatv(GL11.GL_COLOR_CLEAR_VALUE, clearColor);
+
+        int[] mask = new int[4];
+        for (int buffer = 0; buffer < DRAW_BUFFERS; buffer++) {
+            blend[buffer] = GL30.glIsEnabledi(GL11.GL_BLEND, buffer);
+            GL30.glGetIntegeri_v(GL11.GL_COLOR_WRITEMASK, buffer, mask);
+            for (int channel = 0; channel < mask.length; channel++) {
+                if (mask[channel] != 0) colorMasks[buffer] |= 1 << channel;
+            }
+        }
+
+        for (int unit = 0; unit < TEXTURE_UNITS; unit++) {
+            GL13.glActiveTexture(GL13.GL_TEXTURE0 + unit);
+            textures[unit] = GL11.glGetInteger(GL11.GL_TEXTURE_BINDING_2D);
+            samplers[unit] = GL11.glGetInteger(GL33.GL_SAMPLER_BINDING);
+            if (samplers[unit] != 0) GL33.glBindSampler(unit, 0);
+        }
+        GL13.glActiveTexture(activeTexture);
     }
 
     /** The draw framebuffer bound when the snapshot was taken. */
@@ -127,49 +121,7 @@ public final class SavedGlState {
 
     /** Captures the current state. Call on the render thread, right before the pass. */
     public static SavedGlState save() {
-        int[] vp = new int[4];
-        GL11.glGetIntegerv(GL11.GL_VIEWPORT, vp);
-        int[] colorMask = new int[4];
-        GL11.glGetIntegerv(GL11.GL_COLOR_WRITEMASK, colorMask);
-        int[] scissorBox = new int[4];
-        GL11.glGetIntegerv(GL11.GL_SCISSOR_BOX, scissorBox);
-        float[] clearColor = new float[4];
-        GL11.glGetFloatv(GL11.GL_COLOR_CLEAR_VALUE, clearColor);
-        int[] drawBuffers = readDrawBuffers();
-
-        int activeTexture = GL11.glGetInteger(GL13.GL_ACTIVE_TEXTURE);
-        int[] textures = new int[TEXTURE_UNITS];
-        for (int unit = 0; unit < TEXTURE_UNITS; unit++) {
-            GL13.glActiveTexture(GL13.GL_TEXTURE0 + unit);
-            textures[unit] = GL11.glGetInteger(GL11.GL_TEXTURE_BINDING_2D);
-        }
-        GL13.glActiveTexture(activeTexture);
-
-        return new SavedGlState(
-                GL11.glGetInteger(GL20.GL_CURRENT_PROGRAM),
-                GL11.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING),
-                GL11.glGetInteger(GL30.GL_READ_FRAMEBUFFER_BINDING),
-                drawBuffers,
-                GL11.glGetInteger(GL11.GL_READ_BUFFER),
-                GL11.glGetInteger(GL30.GL_VERTEX_ARRAY_BINDING),
-                GL11.glGetInteger(GL15.GL_ARRAY_BUFFER_BINDING),
-                GL11.glIsEnabled(GL11.GL_BLEND),
-                GL11.glGetInteger(GL14.GL_BLEND_SRC_RGB),
-                GL11.glGetInteger(GL14.GL_BLEND_DST_RGB),
-                GL11.glGetInteger(GL14.GL_BLEND_SRC_ALPHA),
-                GL11.glGetInteger(GL14.GL_BLEND_DST_ALPHA),
-                GL11.glGetInteger(GL20.GL_BLEND_EQUATION_RGB),
-                GL11.glGetInteger(GL20.GL_BLEND_EQUATION_ALPHA),
-                GL11.glIsEnabled(GL11.GL_DEPTH_TEST),
-                GL11.glGetBoolean(GL11.GL_DEPTH_WRITEMASK),
-                GL11.glGetInteger(GL11.GL_DEPTH_FUNC),
-                GL11.glIsEnabled(GL11.GL_CULL_FACE),
-                GL11.glIsEnabled(GL11.GL_SCISSOR_TEST),
-                colorMask[0] != 0, colorMask[1] != 0, colorMask[2] != 0, colorMask[3] != 0,
-                activeTexture,
-                vp, scissorBox, clearColor,
-                textures
-        );
+        return new SavedGlState();
     }
 
     /**
@@ -182,24 +134,19 @@ public final class SavedGlState {
      * "already set" state and renders with the wrong one. Symptom of exactly that: the GUI's cached
      * item-icon pre-renders coming out black for every icon first drawn after such a pass.</p>
      *
-     * <p>So every state {@code GlStateManager} caches (depth, blend enable/function, cull,
-     * scissor enable, colour mask, active texture, per-unit 2D bindings) is restored through it,
-     * forced past the redundancy check by setting a throwaway value first. The read and draw
-     * framebuffers are bound with raw GL and then through it, which keeps its record without a
-     * throwaway bind. Uncached state (program, VAO, draw/read buffers, viewport, scissor box, blend
-     * equation, clear colour) stays raw.</p>
-     *
-     * <p>The program is uncached by {@code GlStateManager} but not by Blaze3D's command encoder,
-     * which skips {@code glUseProgram} when a draw reuses the program it last bound. Restoring a
-     * different program than the encoder last bound would leave the next such draw with the wrong
-     * program, or none, so the encoder is told to forget it.</p>
+     * <p>So every state {@code GlStateManager} caches (depth, blend, cull, scissor enable, colour
+     * masks, active texture, per-unit 2D bindings) is restored through it, forced past the redundancy
+     * check by setting a throwaway value first. The read and draw framebuffers are bound with raw GL and
+     * then through it, which keeps its record without a throwaway bind. Uncached state (program, VAO,
+     * draw/read buffers, viewport, scissor box, sampler objects, clear colour) stays raw.</p>
      */
     public void restore() {
         GL20.glUseProgram(program);
-        forgetAppliedPipeline();
         bindFramebufferSynced(GL30.GL_DRAW_FRAMEBUFFER, drawFbo);
         bindFramebufferSynced(GL30.GL_READ_FRAMEBUFFER, readFbo);
-        GL20.glDrawBuffers(drawBuffers);
+        // The game leaves the window's framebuffer bound between passes, whose GL_BACK only glDrawBuffer takes.
+        if (drawBuffers.length == 1) GL11.glDrawBuffer(drawBuffers[0]);
+        else GL20.glDrawBuffers(drawBuffers);
         GL11.glReadBuffer(readBuffer);
         GL30.glBindVertexArray(vao);
         GL15.glBindBuffer(GL15.GL_ARRAY_BUFFER, arrayBuffer);
@@ -225,13 +172,19 @@ public final class SavedGlState {
             GlStateManager._blendFuncSeparate(GL11.GL_ONE, GL11.GL_ONE, GL11.GL_ONE, GL11.GL_ONE);
         }
         GlStateManager._blendFuncSeparate(blendSrcRgb, blendDstRgb, blendSrcAlpha, blendDstAlpha);
-        GL20.glBlendEquationSeparate(blendEquationRgb, blendEquationAlpha);
-        if (blend) {
-            GlStateManager._disableBlend();
-            GlStateManager._enableBlend();
-        } else {
-            GlStateManager._enableBlend();
-            GlStateManager._disableBlend();
+        int otherEquation = blendEquationRgb == GL14.GL_MAX ? GL14.GL_MIN : GL14.GL_MAX;
+        GlStateManager._blendEquationSeparate(otherEquation, otherEquation);
+        GlStateManager._blendEquationSeparate(blendEquationRgb, blendEquationAlpha);
+        for (int buffer = 0; buffer < DRAW_BUFFERS; buffer++) {
+            if (blend[buffer]) {
+                GlStateManager._disableBlend(buffer);
+                GlStateManager._enableBlend(buffer);
+            } else {
+                GlStateManager._enableBlend(buffer);
+                GlStateManager._disableBlend(buffer);
+            }
+            GlStateManager._colorMask(buffer, colorMasks[buffer] ^ 1);
+            GlStateManager._colorMask(buffer, colorMasks[buffer]);
         }
 
         if (cull) {
@@ -249,10 +202,11 @@ public final class SavedGlState {
             GlStateManager._disableScissorTest();
         }
         GL11.glScissor(scissorBox[0], scissorBox[1], scissorBox[2], scissorBox[3]);
-
-        GlStateManager._colorMask(!colorRed, colorGreen, colorBlue, colorAlpha);
-        GlStateManager._colorMask(colorRed, colorGreen, colorBlue, colorAlpha);
         GL11.glClearColor(clearColor[0], clearColor[1], clearColor[2], clearColor[3]);
+
+        for (int unit = 0; unit < TEXTURE_UNITS; unit++) {
+            GL33.glBindSampler(unit, samplers[unit]);
+        }
 
         // Units beyond GlStateManager's cache: restore with raw GL. Routing them through the
         // manager would index past its texture-state array. Done first so the managed loop below
@@ -262,10 +216,9 @@ public final class SavedGlState {
             GL11.glBindTexture(GL11.GL_TEXTURE_2D, textures[unit]);
         }
 
-        // The context's actual active unit may have drifted from the cache's idea of it; realign
-        // the context to the cache first so _activeTexture's redundancy skip is trustworthy and
-        // each _bindTexture below lands on the unit the cache records it against.
-        GL13.glActiveTexture(GlStateManager._getActiveTexture());
+        // The manager skips a switch to the unit it believes active, which the context may have left. Switching
+        // the context first makes them agree, so each _bindTexture lands on the unit the cache records it against.
+        GL13.glActiveTexture(GL13.GL_TEXTURE0);
         for (int unit = 0; unit < MANAGED_TEXTURE_UNITS; unit++) {
             GlStateManager._activeTexture(GL13.GL_TEXTURE0 + unit);
             GlStateManager._bindTexture(textures[unit] == 0 ? scratchTexture() : 0);
@@ -274,19 +227,6 @@ public final class SavedGlState {
         GlStateManager._activeTexture(activeTexture);
         GL11.glViewport(viewport[0], viewport[1], viewport[2], viewport[3]);
     }
-
-    /**
-     * Makes Blaze3D's command encoder bind its program and apply its pipeline state again on the
-     * next draw. Call after binding a program with raw GL outside a save and restore.
-     */
-    public static void forgetAppliedPipeline() {
-        if (!(RenderSystem.getDevice().createCommandEncoder() instanceof GlCommandEncoderAccessor encoder)) return;
-        encoder.glue$setLastProgram(null);
-        encoder.glue$setLastPipeline(null);
-    }
-
-    /** A never-rendered scratch texture used as a throwaway bind target; one per process. */
-    private static int scratchTex = -1;
 
     /**
      * Binds {@code fbo} with raw GL, so the context holds it whatever the cache believes, then through
@@ -303,13 +243,13 @@ public final class SavedGlState {
     }
 
     private static int[] readDrawBuffers() {
-        int count = Math.min(GL11.glGetInteger(GL20.GL_MAX_DRAW_BUFFERS), 8);
+        int count = Math.min(GL11.glGetInteger(GL20.GL_MAX_DRAW_BUFFERS), DRAW_BUFFERS);
         int[] buffers = new int[count];
         for (int index = 0; index < count; index++) {
             buffers[index] = GL11.glGetInteger(GL20.GL_DRAW_BUFFER0 + index);
         }
         int used = count;
         while (used > 1 && buffers[used - 1] == GL11.GL_NONE) used--;
-        return java.util.Arrays.copyOf(buffers, used);
+        return Arrays.copyOf(buffers, used);
     }
 }

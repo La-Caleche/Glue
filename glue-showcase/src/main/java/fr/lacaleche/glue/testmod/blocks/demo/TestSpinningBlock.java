@@ -1,6 +1,5 @@
 package fr.lacaleche.glue.testmod.blocks.demo;
 
-import com.mojang.serialization.MapCodec;
 import fr.lacaleche.glue.block.GlueBlock;
 import fr.lacaleche.glue.block.IHaveBigOutline;
 import fr.lacaleche.glue.testmod.registries.TestBlockEntities;
@@ -8,7 +7,6 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.BaseEntityBlock;
-import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.RenderShape;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntityTicker;
@@ -25,17 +23,10 @@ import net.minecraft.world.phys.shapes.VoxelShape;
  */
 public class TestSpinningBlock extends BaseEntityBlock implements GlueBlock, IHaveBigOutline {
 
-    public static final MapCodec<TestSpinningBlock> CODEC = simpleCodec(TestSpinningBlock::new);
-
     protected static final VoxelShape SHAPE = DemoShapes.PEDESTAL;
 
     public TestSpinningBlock(Properties properties) {
         super(properties);
-    }
-
-    @Override
-    protected MapCodec<? extends BaseEntityBlock> codec() {
-        return CODEC;
     }
 
     @Override

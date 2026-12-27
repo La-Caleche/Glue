@@ -5,9 +5,8 @@ import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 
 /**
- * A no-op {@link VertexConsumer} that silently discards all vertex data.
- * Used by {@link fr.lacaleche.glue.client.shader.ShadedBufferSource ShadedBufferSource}
- * to swallow unsupported render types during capture.
+ * Discards every vertex. {@link fr.lacaleche.glue.client.shader.ShadedBufferSource ShadedBufferSource} hands it out
+ * for the render types its pipeline cannot draw.
  */
 @Environment(EnvType.CLIENT)
 public class NoopVertexConsumer implements VertexConsumer {
@@ -28,6 +27,11 @@ public class NoopVertexConsumer implements VertexConsumer {
     }
 
     @Override
+    public VertexConsumer setColor(int color) {
+        return this;
+    }
+
+    @Override
     public VertexConsumer setUv(float u, float v) {
         return this;
     }
@@ -43,7 +47,17 @@ public class NoopVertexConsumer implements VertexConsumer {
     }
 
     @Override
+    public VertexConsumer setUv3(float u, float v) {
+        return this;
+    }
+
+    @Override
     public VertexConsumer setNormal(float x, float y, float z) {
+        return this;
+    }
+
+    @Override
+    public VertexConsumer setLineWidth(float width) {
         return this;
     }
 }

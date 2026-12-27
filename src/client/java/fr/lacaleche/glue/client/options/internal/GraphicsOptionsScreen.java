@@ -10,7 +10,6 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.OptionInstance;
 import net.minecraft.client.Options;
 import net.minecraft.client.gui.components.Button;
-import net.minecraft.client.gui.components.StringWidget;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.options.OptionsSubScreen;
@@ -46,7 +45,7 @@ public final class GraphicsOptionsScreen<S> extends OptionsSubScreen {
     public static <S> Button openButton(OptionsSubScreen videoSettings, GraphicsOptionsPage<S> page) {
         return Button.builder(Component.translatable(page.key("button")), button -> {
                     Minecraft minecraft = Minecraft.getInstance();
-                    minecraft.setScreen(new GraphicsOptionsScreen<>(videoSettings, minecraft.options, page));
+                    minecraft.gui.setScreen(new GraphicsOptionsScreen<>(videoSettings, minecraft.options, page));
                 })
                 .tooltip(Tooltip.create(Component.translatable(page.key("button.tooltip"))))
                 .build();
@@ -86,13 +85,12 @@ public final class GraphicsOptionsScreen<S> extends OptionsSubScreen {
     }
 
     private void header(Component title) {
-        Component styled = title.copy().withStyle(ChatFormatting.YELLOW, ChatFormatting.BOLD);
-        this.list.addSmall(new StringWidget(ROW_WIDTH, ROW_HEIGHT, styled, this.font), null);
+        this.list.addHeader(title.copy().withStyle(ChatFormatting.YELLOW, ChatFormatting.BOLD));
     }
 
     private void level(OptionRow.Level<S> level, S saved) {
         Button button = Button.builder(levelMessage(level, saved), pressed -> {
-                    page.apply(level.cycle().apply(page.saved(), hasShiftDown()));
+                    page.apply(level.cycle().apply(page.saved(), this.minecraft.hasShiftDown()));
                     double scroll = this.list.scrollAmount();
                     this.rebuildWidgets();
                     this.list.setScrollAmount(scroll);

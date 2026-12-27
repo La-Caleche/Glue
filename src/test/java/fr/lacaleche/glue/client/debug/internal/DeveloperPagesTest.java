@@ -1,7 +1,7 @@
 package fr.lacaleche.glue.client.debug.internal;
 
 import fr.lacaleche.glue.client.ui.UiPage;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -58,7 +58,7 @@ class DeveloperPagesTest {
         assertTrue(pages.groups().isEmpty());
     }
 
-    private static ResourceLocation id(String namespace, String path) {
-        return ResourceLocation.fromNamespaceAndPath(namespace, path);
+    private static Identifier id(String namespace, String path) {
+        return Identifier.fromNamespaceAndPath(namespace, path);
     }
 }

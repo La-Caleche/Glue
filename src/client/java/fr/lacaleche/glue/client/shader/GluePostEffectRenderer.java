@@ -11,7 +11,7 @@ import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.minecraft.client.Minecraft;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -52,7 +52,7 @@ public class GluePostEffectRenderer {
      * keyed by id. Each is added to {@link #timedEffects} exactly once. Invalidated
      * when the registry's {@link ReloadableRegistry#version() version} changes.
      */
-    private final Map<ResourceLocation, TimedPostEffect> dataDrivenEffects = new HashMap<>();
+    private final Map<Identifier, TimedPostEffect> dataDrivenEffects = new HashMap<>();
     private int dataDrivenVersion = -1;
 
     /**
@@ -122,7 +122,7 @@ public class GluePostEffectRenderer {
      * <p>No-op (with a warning) if the id is not registered, or (with an error)
      * if baking fails — e.g. the referenced post chain is missing.</p>
      */
-    public void triggerTimed(ResourceLocation id) {
+    public void triggerTimed(Identifier id) {
         TimedPostEffect effect = resolveDataDriven(id);
         if (effect != null) {
             effect.trigger();
@@ -130,21 +130,21 @@ public class GluePostEffectRenderer {
     }
 
     /** Whether the data-driven effect for {@code id} is baked and currently playing. */
-    public boolean isTimedActive(ResourceLocation id) {
+    public boolean isTimedActive(Identifier id) {
         refreshDataDrivenIfStale();
         TimedPostEffect effect = dataDrivenEffects.get(id);
         return effect != null && effect.isActive();
     }
 
     /** Stops the data-driven effect for {@code id} if it is currently baked. */
-    public void stopTimed(ResourceLocation id) {
+    public void stopTimed(Identifier id) {
         TimedPostEffect effect = dataDrivenEffects.get(id);
         if (effect != null) {
             effect.stop();
         }
     }
 
-    private TimedPostEffect resolveDataDriven(ResourceLocation id) {
+    private TimedPostEffect resolveDataDriven(Identifier id) {
         refreshDataDrivenIfStale();
 
         TimedPostEffect cached = dataDrivenEffects.get(id);
@@ -216,7 +216,7 @@ public class GluePostEffectRenderer {
         if (mc.player == null || mc.level == null) return;
 
         float partialTick = mc.getDeltaTracker().getGameTimeDeltaPartialTick(false);
-        RenderTarget target = mc.getMainRenderTarget();
+        RenderTarget target = mc.gameRenderer.mainRenderTarget();
 
         for (PostShaderHandle handle : toggleEffects) {
             handle.apply(target, resourcePool);

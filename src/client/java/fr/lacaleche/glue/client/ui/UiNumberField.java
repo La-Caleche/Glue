@@ -1,22 +1,23 @@
 package fr.lacaleche.glue.client.ui;
 
 import com.mojang.blaze3d.platform.InputConstants;
-import com.mojang.blaze3d.platform.Window;
-import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.narration.NarratedElementType;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
-import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.CharacterEvent;
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.util.ARGB;
 import net.minecraft.util.Mth;
+import net.minecraft.util.Util;
 import org.jetbrains.annotations.Nullable;
-import org.lwjgl.glfw.GLFW;
+import org.lwjgl.sdl.SDLMouse;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -30,7 +31,8 @@ import java.util.function.DoubleSupplier;
  * hides the pointer, so a drag never runs out of screen; the pointer comes back where it was pressed.
  * The arrow keys, and the mouse wheel while the field is focused, move it a step. Shift moves a tenth
  * of a step and Control ten steps. A click without a drag, or Enter, types a value; Enter or leaving
- * the field sets it. The value is read from its supplier each frame, and every change is reported.
+ * the field sets it, and closing the screen drops it. The value is read from its supplier each frame,
+ * and every change is reported.
  */
 public final class UiNumberField extends AbstractWidget {
 
@@ -73,12 +75,9 @@ public final class UiNumberField extends AbstractWidget {
     }
 
     @Override
-    protected void renderWidget(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+    protected void extractWidgetRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
         // A release the field never saw, such as one outside the window, still ends the drag.
-        long handle = window().getWindow();
-        if (this.dragging && GLFW.glfwGetMouseButton(handle, GLFW.GLFW_MOUSE_BUTTON_LEFT) != GLFW.GLFW_PRESS) {
-            this.endDrag();
-        }
+        if (this.dragging && (SDLMouse.SDL_GetMouseState(null, null) & SDLMouse.SDL_BUTTON_LMASK) == 0) this.endDrag();
 
         UiStyle style = UiStyle.DEFAULT;
         style.drawControl(graphics, this);
@@ -91,7 +90,7 @@ public final class UiNumberField extends AbstractWidget {
                 graphics.fill(x - 1, textY - 1, x + textWidth + 1, textY + 9, ARGB.color(0x80, style.accent()));
             }
             graphics.enableScissor(this.getX() + 2, this.getY(), this.getRight() - 2, this.getBottom());
-            graphics.drawString(font, this.text, x, textY, style.text());
+            graphics.text(font, this.text, x, textY, style.text());
             if (!this.replaceText && Util.getMillis() / BLINK_MILLIS % 2 == 0) {
                 graphics.fill(x + textWidth, textY - 1, x + textWidth + 1, textY + 9, style.text());
             }
@@ -102,15 +101,15 @@ public final class UiNumberField extends AbstractWidget {
         int color = this.active ? style.text() : style.disabled();
         boolean lit = this.active && (this.isHoveredOrFocused() || this.dragging);
         if (lit) {
-            graphics.drawString(font, "<", this.getX() + 3, textY, style.muted());
-            graphics.drawString(font, ">", this.getRight() - 3 - font.width(">"), textY, style.muted());
+            graphics.text(font, "<", this.getX() + 3, textY, style.muted());
+            graphics.text(font, ">", this.getRight() - 3 - font.width(">"), textY, style.muted());
         }
-        renderScrollingString(graphics, font, this.valueText(), this.getX() + 10, this.getY(), this.getRight() - 10,
+        UiStyle.scrollingText(graphics, this.valueText(), this.getX() + 10, this.getY(), this.getRight() - 10,
                 this.getBottom(), color);
     }
 
     @Override
-    public void onClick(double mouseX, double mouseY) {
+    public void onClick(MouseButtonEvent event, boolean doubleClick) {
         if (this.text != null) return;
 
         this.pressed = true;
@@ -118,7 +117,7 @@ public final class UiNumberField extends AbstractWidget {
     }
 
     @Override
-    protected void onDrag(double mouseX, double mouseY, double dragX, double dragY) {
+    protected void onDrag(MouseButtonEvent event, double dragX, double dragY) {
         if (!this.pressed) return;
 
         this.travel += dragX;
@@ -127,6 +126,7 @@ public final class UiNumberField extends AbstractWidget {
 
             this.startDrag();
         }
+        this.recentrePointer();
         int steps = (int) (this.travel / PIXELS_PER_STEP);
         if (steps == 0) return;
 
@@ -135,7 +135,7 @@ public final class UiNumberField extends AbstractWidget {
     }
 
     @Override
-    public void onRelease(double mouseX, double mouseY) {
+    public void onRelease(MouseButtonEvent event) {
         if (!this.pressed) return;
 
         this.pressed = false;
@@ -156,15 +156,15 @@ public final class UiNumberField extends AbstractWidget {
     }
 
     @Override
-    public boolean keyPressed(int key, int scanCode, int modifiers) {
+    public boolean keyPressed(KeyEvent event) {
         if (!this.active) return false;
 
-        if (this.text != null) return this.keyTyping(key);
-        if (key == GLFW.GLFW_KEY_ENTER || key == GLFW.GLFW_KEY_KP_ENTER) {
+        if (this.text != null) return this.keyTyping(event);
+        if (event.isConfirmation()) {
             this.startTyping();
             return true;
         }
-        int direction = key == GLFW.GLFW_KEY_RIGHT ? 1 : key == GLFW.GLFW_KEY_LEFT ? -1 : 0;
+        int direction = event.isRight() ? 1 : event.isLeft() ? -1 : 0;
         if (direction == 0) return false;
 
         this.nudge(direction);
@@ -172,10 +172,10 @@ public final class UiNumberField extends AbstractWidget {
     }
 
     @Override
-    public boolean charTyped(char character, int modifiers) {
-        if (this.text == null || "0123456789.,-+eE".indexOf(character) < 0) return false;
+    public boolean charTyped(CharacterEvent event) {
+        if (this.text == null || "0123456789.,-+eE".indexOf(event.codepoint()) < 0) return false;
 
-        String typed = character == ',' ? "." : String.valueOf(character);
+        String typed = event.codepoint() == ',' ? "." : event.codepointAsString();
         this.text = this.replaceText ? typed : this.text + typed;
         this.replaceText = false;
         return true;
@@ -219,16 +219,24 @@ public final class UiNumberField extends AbstractWidget {
         return this.dragging;
     }
 
+    /** Drops the value being typed without reporting it, for a page that takes its fields down. */
+    void cancelTyping() {
+        if (this.text == null) return;
+
+        this.text = null;
+        Minecraft.getInstance().onTextInputFocusChange(this, false);
+    }
+
     private Component valueText() {
         return this.format.apply(this.value.getAsDouble());
     }
 
-    private boolean keyTyping(int key) {
-        if (key == GLFW.GLFW_KEY_ENTER || key == GLFW.GLFW_KEY_KP_ENTER) {
+    private boolean keyTyping(KeyEvent event) {
+        if (event.isConfirmation()) {
             this.commitTyping();
             return true;
         }
-        if (key != GLFW.GLFW_KEY_BACKSPACE) return false;
+        if (event.key() != InputConstants.KEY_BACKSPACE) return false;
 
         String typed = Objects.requireNonNull(this.text);
         this.text = this.replaceText || typed.isEmpty() ? "" : typed.substring(0, typed.length() - 1);
@@ -239,19 +247,21 @@ public final class UiNumberField extends AbstractWidget {
     private void startTyping() {
         this.text = BigDecimal.valueOf(this.value.getAsDouble()).stripTrailingZeros().toPlainString();
         this.replaceText = true;
+        Minecraft.getInstance().onTextInputFocusChange(this, true);
     }
 
     private void commitTyping() {
         if (this.text == null) return;
 
         double typed = parse(this.text.trim());
-        this.text = null;
+        this.cancelTyping();
         this.report(Mth.clamp(typed, this.min, this.max));
     }
 
     /** Moves the value by whole steps, a tenth of a step with Shift or ten with Control. */
     private void nudge(int steps) {
-        double size = Screen.hasShiftDown() ? this.step / 10 : Screen.hasControlDown() ? this.step * 10 : this.step;
+        Minecraft client = Minecraft.getInstance();
+        double size = client.hasShiftDown() ? this.step / 10 : client.hasControlDown() ? this.step * 10 : this.step;
         this.report(snap(this.value.getAsDouble() + steps * size, this.min, this.max, size));
     }
 
@@ -265,13 +275,27 @@ public final class UiNumberField extends AbstractWidget {
         this.dragging = true;
         this.pressX = client.mouseHandler.xpos();
         this.pressY = client.mouseHandler.ypos();
-        InputConstants.grabOrReleaseMouse(window().getWindow(), GLFW.GLFW_CURSOR_DISABLED, this.pressX, this.pressY);
+        InputConstants.grabMouse(client.getWindow(), this.pressX, this.pressY);
+    }
+
+    /**
+     * Brings the hidden pointer back to the middle of the window when it nears a side: it stops at the
+     * edge, and Minecraft measures a drag from where the pointer is.
+     */
+    private void recentrePointer() {
+        Minecraft client = Minecraft.getInstance();
+        double width = client.getWindow().getScreenWidth();
+        double x = client.mouseHandler.xpos();
+        if (x > width / 4 && x < width * 3 / 4) return;
+
+        InputConstants.grabMouse(client.getWindow(), width / 2, this.pressY);
+        client.mouseHandler.setIgnoreFirstMove();
     }
 
     private void endDrag() {
         this.dragging = false;
         this.pressed = false;
-        InputConstants.grabOrReleaseMouse(window().getWindow(), GLFW.GLFW_CURSOR_NORMAL, this.pressX, this.pressY);
+        InputConstants.releaseMouse(Minecraft.getInstance().getWindow(), this.pressX, this.pressY);
     }
 
     private static double parse(String typed) {
@@ -280,10 +304,6 @@ public final class UiNumberField extends AbstractWidget {
         } catch (NumberFormatException e) {
             return Double.NaN;
         }
-    }
-
-    private static Window window() {
-        return Minecraft.getInstance().getWindow();
     }
 
     /** Rounds a value to the nearest multiple of the step, then clamps it into the range. */

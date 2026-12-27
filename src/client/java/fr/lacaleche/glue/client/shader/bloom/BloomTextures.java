@@ -4,19 +4,18 @@ import fr.lacaleche.glue.client.render.gl.SavedGlState;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 import org.lwjgl.opengl.GL11;
-import org.lwjgl.opengl.GL12;
 import org.lwjgl.opengl.GL30;
 
 import java.nio.ByteBuffer;
 
-/** The float textures and framebuffers the bloom draws into, the game's own targets being 8-bit only. */
+/** The float textures and framebuffers of the bloom's mips. They set no filter: the pass binds a sampler. */
 @Environment(EnvType.CLIENT)
 final class BloomTextures {
 
     private BloomTextures() {
     }
 
-    /** An RGBA16F texture, filtered linearly and clamped at its edges. */
+    /** An empty RGBA16F texture. */
     static int create(int width, int height) {
         SavedGlState state = SavedGlState.save();
         try {
@@ -24,10 +23,6 @@ final class BloomTextures {
             GL11.glBindTexture(GL11.GL_TEXTURE_2D, texture);
             GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, GL30.GL_RGBA16F, width, height, 0, GL11.GL_RGBA, GL11.GL_FLOAT,
                     (ByteBuffer) null);
-            GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_LINEAR);
-            GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, GL11.GL_LINEAR);
-            GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_S, GL12.GL_CLAMP_TO_EDGE);
-            GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_T, GL12.GL_CLAMP_TO_EDGE);
             return texture;
         } finally {
             state.restore();

@@ -4,7 +4,7 @@
     },
     "passes": [
         {
-            "vertex_shader": "minecraft:post/blur",
+            "vertex_shader": "minecraft:core/screenquad",
             "fragment_shader": "minecraft:post/box_blur",
             "inputs": [
                 {
@@ -30,7 +30,7 @@
             }
         },
         {
-            "vertex_shader": "minecraft:post/blur",
+            "vertex_shader": "minecraft:core/screenquad",
             "fragment_shader": "minecraft:post/box_blur",
             "inputs": [
                 {
@@ -56,7 +56,7 @@
             }
         },
         {
-            "vertex_shader": "minecraft:post/blur",
+            "vertex_shader": "minecraft:core/screenquad",
             "fragment_shader": "minecraft:post/box_blur",
             "inputs": [
                 {
@@ -82,7 +82,7 @@
             }
         },
         {
-            "vertex_shader": "minecraft:post/blur",
+            "vertex_shader": "minecraft:core/screenquad",
             "fragment_shader": "minecraft:post/box_blur",
             "inputs": [
                 {

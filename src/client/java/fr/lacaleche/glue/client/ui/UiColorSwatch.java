@@ -3,7 +3,7 @@ package fr.lacaleche.glue.client.ui;
 import fr.lacaleche.glue.math.Color;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
 import net.minecraft.network.chat.Component;
@@ -24,7 +24,7 @@ public final class UiColorSwatch extends AbstractWidget {
     }
 
     @Override
-    protected void renderWidget(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+    protected void extractWidgetRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
         UiStyle style = UiStyle.DEFAULT;
         Color color = this.value.get();
         int swatch = this.getHeight();
@@ -32,7 +32,7 @@ public final class UiColorSwatch extends AbstractWidget {
         graphics.fill(this.getX() + 2, this.getY() + 2, this.getX() + swatch - 2, this.getBottom() - 2, color.getColor());
         Font font = Minecraft.getInstance().font;
         String hex = String.format(Locale.ROOT, "#%08X", color.getColor());
-        graphics.drawString(font, hex, this.getX() + swatch + 4, this.getY() + (this.getHeight() - 8) / 2, style.text());
+        graphics.text(font, hex, this.getX() + swatch + 4, this.getY() + (this.getHeight() - 8) / 2, style.text());
     }
 
     @Override

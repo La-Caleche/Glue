@@ -1,6 +1,6 @@
 package fr.lacaleche.glue.client.ui;
 
-import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.InputWithModifiers;
 import net.minecraft.network.chat.Component;
 
 import java.util.List;
@@ -34,8 +34,8 @@ public final class UiCycle<E> extends FlatButton {
     }
 
     @Override
-    public void onPress() {
-        int step = Screen.hasShiftDown() ? -1 : 1;
+    public void onPress(InputWithModifiers input) {
+        int step = input.hasShiftDown() ? -1 : 1;
         int index = Math.max(0, this.values.indexOf(this.value.get()));
         this.onChange.accept(this.values.get(Math.floorMod(index + step, this.values.size())));
     }

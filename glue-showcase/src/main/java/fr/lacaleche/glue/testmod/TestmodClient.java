@@ -5,10 +5,11 @@ import fr.lacaleche.glue.testmod.registries.TestKeybinds;
 import fr.lacaleche.glue.testmod.registries.TestShaders;
 import fr.lacaleche.glue.testmod.render.AdditiveSpriteRenderer;
 import fr.lacaleche.glue.testmod.render.TestPostShaderHandler;
+import fr.lacaleche.glue.testmod.render.block.entity.WorldEffects;
 import fr.lacaleche.glue.testmod.ui.ShowcaseDeveloperPage;
 import fr.lacaleche.glue.testmod.ui.ShowcaseGraphicsOptions;
 import net.fabricmc.api.ClientModInitializer;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import org.slf4j.Logger;
 
 /**
@@ -28,7 +29,7 @@ public class TestmodClient implements ClientModInitializer {
         return instance;
     }
 
-    public static ResourceLocation id(String path) {
+    public static Identifier id(String path) {
         return Testmod.id(path);
     }
 
@@ -46,5 +47,6 @@ public class TestmodClient implements ClientModInitializer {
         ShowcaseGraphicsOptions.register();
 
         AdditiveSpriteRenderer.init();
+        WorldEffects.register();
     }
 }

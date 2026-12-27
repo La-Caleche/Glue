@@ -6,11 +6,11 @@ import net.fabricmc.api.Environment;
 /**
  * Pure conversion from a raw window cursor coordinate to a viewport-local GUI coordinate.
  *
- * <p>GLFW reports the cursor in screen coordinates, which differ from framebuffer pixels on high-DPI
- * displays; a GUI pass confined to a viewport lays out in GUI units translated to the viewport's
+ * <p>The window reports the cursor in screen coordinates, which differ from framebuffer pixels on
+ * high-DPI displays; a GUI pass confined to a viewport lays out in GUI units translated to the viewport's
  * framebuffer origin. The mapping therefore goes screen&nbsp;→ framebuffer&nbsp;→ viewport-local
  * framebuffer&nbsp;→ GUI units, per axis. It deliberately reads none of the window's cached GUI
- * dimensions, which the viewport render scopes temporarily narrow.</p>
+ * dimensions, which a frame narrows to the viewport for some of its stages.</p>
  */
 @Environment(EnvType.CLIENT)
 public final class ViewportMouse {

@@ -1,5 +1,6 @@
 package fr.lacaleche.glue.client.file;
 
+import com.mojang.blaze3d.platform.MacosUtil;
 import net.minecraft.client.Minecraft;
 import org.jetbrains.annotations.Nullable;
 import org.lwjgl.PointerBuffer;
@@ -46,7 +47,7 @@ class NFDFileDialog implements FileDialogInterface {
         // The UI can only be opened on the main thread on Mac. However, this will cause
         // the rest of the game to hang, so only do that if we have to.
         @Nullable
-        static final ExecutorService WORKER = Minecraft.ON_OSX ? null : newWorker();
+        static final ExecutorService WORKER = MacosUtil.IS_MACOS ? null : newWorker();
         static final Executor EXECUTOR = WORKER != null ? WORKER : Minecraft.getInstance();
 
         private static ExecutorService newWorker() {

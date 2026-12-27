@@ -26,7 +26,7 @@ public final class InventoryClientTest implements FabricClientGameTest {
                 player.getInventory().setItem(0, new ItemStack(Items.DIAMOND, 3));
                 player.inventoryMenu.broadcastChanges();
             });
-            world.getClientWorld().waitForChunksRender();
+            world.getConnection().waitForChunksRender();
             game.expect("survival mode synchronized", client -> {
                 if (client.player == null || client.player.hasInfiniteMaterials()) {
                     throw new AssertionError("The client has not entered survival mode");
@@ -67,7 +67,7 @@ public final class InventoryClientTest implements FabricClientGameTest {
             context.runOnClient(client -> {
                 client.options.guiScale().set(2);
                 client.player.getRecipeBook().setOpen(RecipeBookType.CRAFTING, true);
-                client.resizeDisplay();
+                client.resizeGui();
             });
             // Reuse the handle after a resize and a recipe-book layout shift.
             inventory.playerSlot(1).click();

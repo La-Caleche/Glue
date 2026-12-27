@@ -1,18 +1,15 @@
 package fr.lacaleche.glue.testmod.scene;
 
-import com.mojang.blaze3d.vertex.BufferBuilder;
-import com.mojang.blaze3d.vertex.DefaultVertexFormat;
-import com.mojang.blaze3d.vertex.MeshData;
 import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.blaze3d.vertex.Tesselator;
-import com.mojang.blaze3d.vertex.VertexFormat;
+import com.mojang.blaze3d.vertex.VertexConsumer;
+import fr.lacaleche.glue.client.render.WorldLines;
 import fr.lacaleche.glue.client.render.scene.BlockSceneRenderer;
 import fr.lacaleche.glue.data.components.TransformationComponent;
-import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.block.state.BlockState;
 
-/** Positions each block using its preview transform; the base renderer performs the single draw. */
+/** Positions each block using its preview transform; the base renderer draws them in one pass. */
 final class SceneTestPreviewRenderer extends BlockSceneRenderer {
 
     private final SceneTestController controller;
@@ -33,24 +30,32 @@ final class SceneTestPreviewRenderer extends BlockSceneRenderer {
             return;
         }
         matrices.translate(transform.translation().x(), transform.translation().y(), transform.translation().z());
-        matrices.mulPose(transform.leftRotation());
+        matrices.rotate(transform.leftRotation());
         matrices.scale(transform.scale().x(), transform.scale().y(), transform.scale().z());
-        matrices.mulPose(transform.rightRotation());
+        matrices.rotate(transform.rightRotation());
         matrices.translate(-0.5f, -0.5f, -0.5f);
     }
 
     @Override
     protected void renderGrid(PoseStack matrices) {
-        BufferBuilder vertices = Tesselator.getInstance().begin(VertexFormat.Mode.LINES, DefaultVertexFormat.POSITION_COLOR_NORMAL);
-        float min = -5;
-        float max = 6;
-        for (float step = min; step <= max; step++) {
-            vertices.addVertex(step, 0, min).setColor(1f, 1f, 1f, 0.4f).setNormal(0, 0, 1);
-            vertices.addVertex(step, 0, max).setColor(1f, 1f, 1f, 0.4f).setNormal(0, 0, 1);
-            vertices.addVertex(min, 0, step).setColor(1f, 1f, 1f, 0.4f).setNormal(1, 0, 0);
-            vertices.addVertex(max, 0, step).setColor(1f, 1f, 1f, 0.4f).setNormal(1, 0, 0);
+        this.drawSubmits(collector ->
+                collector.submitCustomGeometry(matrices, RenderTypes.linesTranslucent(), SceneTestPreviewRenderer::grid));
+    }
+
+    private static void grid(PoseStack.Pose pose, VertexConsumer lines) {
+        int min = -5;
+        int max = 6;
+        for (int step = min; step <= max; step++) {
+            line(pose, lines, step, min, step, max);
+            line(pose, lines, min, step, max, step);
         }
-        MeshData mesh = vertices.build();
-        if (mesh != null) RenderType.lines().draw(mesh);
+    }
+
+    private static void line(PoseStack.Pose pose, VertexConsumer lines, float fromX, float fromZ, float toX, float toZ) {
+        float normalX = Math.signum(toX - fromX);
+        float normalZ = Math.signum(toZ - fromZ);
+        float width = WorldLines.width();
+        lines.addVertex(pose, fromX, 0, fromZ).setColor(1f, 1f, 1f, 0.4f).setNormal(pose, normalX, 0, normalZ).setLineWidth(width);
+        lines.addVertex(pose, toX, 0, toZ).setColor(1f, 1f, 1f, 0.4f).setNormal(pose, normalX, 0, normalZ).setLineWidth(width);
     }
 }

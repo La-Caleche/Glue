@@ -4,7 +4,7 @@ import fr.lacaleche.glue.client.registries.GlueClientRegistries;
 import fr.lacaleche.glue.client.shader.effect.TimedEffectDefinition;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 
 import java.util.function.Function;
 
@@ -15,7 +15,7 @@ public class TimedEffectRegistry extends GlueRegistry {
         super(modId);
     }
 
-    public TimedEffectRegistry(String modId, Function<String, ResourceLocation> idFunction) {
+    public TimedEffectRegistry(String modId, Function<String, Identifier> idFunction) {
         super(modId, idFunction);
     }
 

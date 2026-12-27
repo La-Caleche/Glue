@@ -2,6 +2,7 @@ package fr.lacaleche.glue.testmod.scene;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import fr.lacaleche.glue.client.events.DebugEvents;
+import fr.lacaleche.glue.client.render.WorldLines;
 import fr.lacaleche.glue.client.render.gizmo.Gizmo;
 import fr.lacaleche.glue.client.render.gizmo.GizmoOperation;
 import fr.lacaleche.glue.client.render.gizmo.GizmoPose;
@@ -11,12 +12,12 @@ import fr.lacaleche.glue.client.render.gizmo.WorldGizmos;
 import fr.lacaleche.glue.client.ui.UiPage;
 import fr.lacaleche.glue.client.ui.UiPageBuilder;
 import fr.lacaleche.glue.client.ui.UiPanelScreen;
-import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderType;
-import net.minecraft.client.renderer.ShapeRenderer;
+import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.network.chat.Component;
+import net.minecraft.util.ARGB;
 import net.minecraft.world.phys.Vec3;
-import org.jetbrains.annotations.Nullable;
+import net.minecraft.world.phys.shapes.Shapes;
 import org.joml.Vector3d;
 import org.joml.Vector3f;
 
@@ -30,6 +31,7 @@ import java.util.Locale;
  */
 public final class WorldGizmoDemo implements GizmoTarget, UiPage {
 
+    private static final int BOX_COLOR = ARGB.colorFromFloat(1.0F, 1.0F, 0.85F, 0.3F);
     private static final List<WorldGizmoDemo> SHOWN = new ArrayList<>();
     private static boolean registered;
 
@@ -125,7 +127,7 @@ public final class WorldGizmoDemo implements GizmoTarget, UiPage {
         return Component.literal(name.charAt(0) + name.substring(1).toLowerCase(Locale.ROOT));
     }
 
-    private static void renderAll(PoseStack matrices, MultiBufferSource buffers, double cameraX, double cameraY,
+    private static void renderAll(PoseStack matrices, SubmitNodeCollector collector, double cameraX, double cameraY,
                                   double cameraZ) {
         for (WorldGizmoDemo demo : SHOWN) {
             if (!WorldGizmos.isShown(demo.gizmo)) continue;
@@ -134,10 +136,10 @@ public final class WorldGizmoDemo implements GizmoTarget, UiPage {
             Vector3f scale = demo.pose.scale();
             matrices.pushPose();
             matrices.translate(position.x - cameraX, position.y - cameraY, position.z - cameraZ);
-            matrices.mulPose(demo.pose.rotation());
+            matrices.rotate(demo.pose.rotation());
             matrices.scale(scale.x, scale.y, scale.z);
-            ShapeRenderer.renderLineBox(matrices, buffers.getBuffer(RenderType.lines()), -0.5, -0.5, -0.5, 0.5, 0.5,
-                    0.5, 1.0F, 0.85F, 0.3F, 1.0F);
+            matrices.translate(-0.5F, -0.5F, -0.5F);
+            collector.submitShapeOutline(matrices, Shapes.block(), RenderTypes.lines(), BOX_COLOR, WorldLines.width(), false);
             matrices.popPose();
         }
     }

@@ -1,6 +1,6 @@
 # Glue client GameTest helpers
 
-`glue-gametest` provides sequential helpers for **Fabric Client GameTest** on Minecraft 1.21.8.
+`glue-gametest` provides sequential helpers for **Fabric Client GameTest** on Minecraft 26.3.
 Tests implement `FabricClientGameTest`; Fabric owns discovery, the test thread, ticks, client/server
 dispatch, worlds and screenshots. Glue adds compile-time test discovery, input-driven container
 interactions, retrying assertions, asynchronous waits and scoped Iris toggles. The module is a development dependency,
@@ -53,7 +53,7 @@ than into the operating system.
 - Stack expectations compare item and exact count, not components. Use `expect` for custom checks.
 - Container handles belong to one screen instance. They survive layout/GUI-scale changes but reject
   operations after the screen closes or is replaced. Click coordinates use the current container
-  origin and GLFW window units, including the recipe-book offset.
+  origin and window units, including the recipe-book offset.
 - `openInventory()` expects gameplay and a non-creative player. For an already-open container, use
   `game.container(YourContainerScreen.class)`.
 
@@ -100,7 +100,7 @@ CameraPath orbit = CameraPath.orbit(center, 12, 6, 0, 180, 70, 3);
 CameraPath film = orbit.then(CameraPath.move(orbit.at(3), CameraPose.lookingAt(center.add(0, 30, -4), center, 70), 2));
 try (FilmRecorder recorder = FilmRecorder.start(context, Path.of("films", "orbit.mp4"), 1920, 1080, 30)) {
     recorder.aim(film.at(0));
-    world.getClientWorld().waitForChunksRender();
+    world.getConnection().waitForChunksRender();
     recorder.record(film);
 }
 ```
@@ -115,8 +115,8 @@ The camera moves on its own while the player stays put and unrendered. Keep the 
 filmed area so its chunks load. `aim` points the camera without filming, so the first shot's sections
 can compile before recording starts. Code that animates a scene can follow `recorder.seconds()`
 instead of the wall clock; `Minecraft.getDeltaTracker()` returns the frame's fixed step. While
-recording, the window takes the film's size, the HUD and hand are hidden and view bobbing is off.
-`close()` finishes the file and restores all three.
+recording, the window takes the film's size, the HUD and hand are hidden, view bobbing is off and
+chunk sections do not fade in. `close()` finishes the file and restores them all.
 
 ## Run the showcase tests
 
@@ -199,8 +199,8 @@ loader. Add the module to both the test compilation and annotation-processor con
 
 ```kotlin
 dependencies {
-    "gametestImplementation"(project(path = ":glue-gametest", configuration = "namedElements"))
-    "gametestAnnotationProcessor"(project(path = ":glue-gametest", configuration = "namedElements"))
+    "gametestImplementation"(project(":glue-gametest"))
+    "gametestAnnotationProcessor"(project(":glue-gametest"))
 }
 apply(from = rootProject.file("gradle/client-tests.gradle.kts"))
 ```

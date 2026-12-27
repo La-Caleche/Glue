@@ -4,7 +4,7 @@ import fr.lacaleche.glue.Glue;
 import fr.lacaleche.glue.shaper.BlockShapes;
 import fr.lacaleche.glue.shaper.PlacedGeometry;
 import net.minecraft.core.BlockPos;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.block.state.BlockState;
 import org.jetbrains.annotations.Nullable;
@@ -18,7 +18,7 @@ import java.util.List;
  */
 public interface GlueBlock {
 
-    default ResourceLocation getOutlineRenderer() {
+    default Identifier getOutlineRenderer() {
         return Glue.id("base");
     }
 

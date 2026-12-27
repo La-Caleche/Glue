@@ -6,7 +6,7 @@ import fr.lacaleche.glue.client.shader.TimedPostEffect;
 import fr.lacaleche.glue.testmod.registries.TestShaders;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 
 /**
  * The showcase's post-effect owner: one {@link GluePostEffectRenderer} hosting the three
@@ -62,14 +62,14 @@ public class TestPostShaderHandler {
     /**
      * Triggers a data-driven timed effect by id. The renderer bakes it once on
      * first use, reuses the instance afterwards, and drops the cache on resource
-     * reload — see {@link GluePostEffectRenderer#triggerTimed(ResourceLocation)}.
+     * reload — see {@link GluePostEffectRenderer#triggerTimed(Identifier)}.
      */
-    public void triggerFromRegistry(ResourceLocation id) {
+    public void triggerFromRegistry(Identifier id) {
         renderer.triggerTimed(id);
     }
 
     /** Whether the data-driven effect for {@code id} is currently playing. */
-    public boolean isRegistryActive(ResourceLocation id) {
+    public boolean isRegistryActive(Identifier id) {
         return renderer.isTimedActive(id);
     }
 

@@ -5,7 +5,7 @@ import net.fabricmc.api.Environment;
 
 /**
  * What {@link GluePipeline.Builder#buildRuntime} or a {@link PendingRuntimePipeline} produced: a pipeline ready
- * to draw, or the driver's compile and link logs when the sources did not make one.
+ * to draw, or the compiler's log when the sources did not make one.
  */
 @Environment(EnvType.CLIENT)
 public sealed interface RuntimePipelineResult {
@@ -14,7 +14,7 @@ public sealed interface RuntimePipelineResult {
     }
 
     /**
-     * @param log the info logs of the stages that failed, or of the link, each headed by what it is
+     * @param log what the game's shader compiler, then the driver, said of the stages that failed
      */
     record Failed(String log) implements RuntimePipelineResult {
     }

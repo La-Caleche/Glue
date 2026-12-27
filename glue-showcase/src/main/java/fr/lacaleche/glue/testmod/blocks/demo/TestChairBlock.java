@@ -1,6 +1,5 @@
 package fr.lacaleche.glue.testmod.blocks.demo;
 
-import com.mojang.serialization.MapCodec;
 import fr.lacaleche.glue.block.GlueBlock;
 import fr.lacaleche.glue.block.Rotation16;
 import net.minecraft.world.item.context.BlockPlaceContext;
@@ -19,17 +18,11 @@ import net.minecraft.world.level.block.state.properties.IntegerProperty;
  */
 public class TestChairBlock extends Block implements GlueBlock {
 
-    public static final MapCodec<TestChairBlock> CODEC = simpleCodec(TestChairBlock::new);
     public static final IntegerProperty ROTATION = BlockStateProperties.ROTATION_16;
 
     public TestChairBlock(Properties properties) {
         super(properties);
         this.registerDefaultState(this.stateDefinition.any().setValue(ROTATION, 0));
-    }
-
-    @Override
-    protected MapCodec<? extends Block> codec() {
-        return CODEC;
     }
 
     @Override

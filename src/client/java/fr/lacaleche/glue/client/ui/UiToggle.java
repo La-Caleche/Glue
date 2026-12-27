@@ -1,6 +1,7 @@
 package fr.lacaleche.glue.client.ui;
 
 import it.unimi.dsi.fastutil.booleans.BooleanConsumer;
+import net.minecraft.client.input.InputWithModifiers;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
 
@@ -20,7 +21,7 @@ public final class UiToggle extends FlatButton {
     }
 
     @Override
-    public void onPress() {
+    public void onPress(InputWithModifiers input) {
         this.onChange.accept(!this.value.getAsBoolean());
     }
 

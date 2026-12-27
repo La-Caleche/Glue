@@ -1,15 +1,17 @@
 package fr.lacaleche.glue.client.ui;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import fr.lacaleche.glue.client.render.gizmo.Gizmo;
 import fr.lacaleche.glue.client.render.gizmo.GizmoView;
 import fr.lacaleche.glue.client.render.gizmo.WorldGizmos;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.navigation.ScreenRectangle;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
-import org.lwjgl.glfw.GLFW;
 
 import java.util.Objects;
 
@@ -73,6 +75,13 @@ public class UiPanelScreen extends Screen {
     }
 
     @Override
+    public void onClose() {
+        // Minecraft clears the focus before removed(), which would report what is being typed.
+        this.host.hide();
+        super.onClose();
+    }
+
+    @Override
     public void removed() {
         this.host.hide();
         if (this.gizmo != null) {
@@ -94,7 +103,7 @@ public class UiPanelScreen extends Screen {
             WorldGizmos.hide(this.gizmo);
         }
         this.gizmo = gizmo;
-        if (gizmo != null && this.minecraft != null && this.minecraft.screen == this) WorldGizmos.show(gizmo);
+        if (gizmo != null && this.minecraft.gui.screen() == this) WorldGizmos.show(gizmo);
     }
 
     @Override
@@ -103,38 +112,43 @@ public class UiPanelScreen extends Screen {
     }
 
     @Override
-    public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        if (this.minecraft.level == null) this.renderPanorama(graphics, partialTick);
+    public void extractBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+        if (this.minecraft.level == null) this.extractPanorama(graphics, partialTick);
+
+        this.minecraft.gui.hud.extractDeferredSubtitles();
     }
 
     @Override
-    public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
         this.hoverGizmo(mouseX, mouseY);
         UiStyle style = UiStyle.DEFAULT;
         graphics.fill(this.panel.left(), this.panel.top(), this.panel.right(), this.panel.bottom(), style.panel());
         int padding = style.padding();
-        graphics.drawString(this.font, this.title, this.panel.left() + padding,
+        graphics.text(this.font, this.title, this.panel.left() + padding,
                 this.panel.top() + (style.rowHeight() - 8) / 2, style.text());
-        super.render(graphics, mouseX, mouseY, partialTick);
+        super.extractRenderState(graphics, mouseX, mouseY, partialTick);
 
         Component unavailable = this.host.unavailable();
         if (unavailable != null) {
-            graphics.drawWordWrap(this.font, unavailable, this.content.left() + padding, this.content.top() + padding,
+            graphics.textWithWordWrap(this.font, unavailable, this.content.left() + padding, this.content.top() + padding,
                     this.content.width() - 2 * padding, style.muted());
         }
     }
 
     @Override
-    public boolean mouseClicked(double mouseX, double mouseY, int button) {
+    public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+        double mouseX = event.x();
+        double mouseY = event.y();
+        int button = event.button();
         if (this.gizmo != null && this.gizmo.isDragging()) {
-            if (button == GLFW.GLFW_MOUSE_BUTTON_RIGHT) this.gizmo.cancel();
+            if (button == InputConstants.MOUSE_BUTTON_RIGHT) this.gizmo.cancel();
             return true;
         }
-        if (super.mouseClicked(mouseX, mouseY, button)) return true;
+        if (super.mouseClicked(event, doubleClick)) return true;
         if (this.panel.containsPoint((int) mouseX, (int) mouseY)) return false;
 
         this.setFocused(null);
-        if (button == GLFW.GLFW_MOUSE_BUTTON_LEFT && this.gizmo != null) {
+        if (button == InputConstants.MOUSE_BUTTON_LEFT && this.gizmo != null) {
             GizmoView view = GizmoView.world();
             if (view != null && this.gizmo.press(view, mouseX, mouseY)) return true;
         }
@@ -142,31 +156,31 @@ public class UiPanelScreen extends Screen {
     }
 
     @Override
-    public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
+    public boolean mouseDragged(MouseButtonEvent event, double dragX, double dragY) {
         if (this.gizmo != null && this.gizmo.isDragging()) {
             GizmoView view = GizmoView.world();
-            if (view != null) this.gizmo.drag(view, mouseX, mouseY, hasControlDown());
+            if (view != null) this.gizmo.drag(view, event.x(), event.y(), this.minecraft.hasControlDown());
             return true;
         }
-        return super.mouseDragged(mouseX, mouseY, button, dragX, dragY);
+        return super.mouseDragged(event, dragX, dragY);
     }
 
     @Override
-    public boolean mouseReleased(double mouseX, double mouseY, int button) {
-        if (this.gizmo != null && this.gizmo.isDragging() && button == GLFW.GLFW_MOUSE_BUTTON_LEFT) {
+    public boolean mouseReleased(MouseButtonEvent event) {
+        if (this.gizmo != null && this.gizmo.isDragging() && event.button() == InputConstants.MOUSE_BUTTON_LEFT) {
             this.gizmo.release();
             return true;
         }
-        return super.mouseReleased(mouseX, mouseY, button);
+        return super.mouseReleased(event);
     }
 
     @Override
-    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
-        if (keyCode == GLFW.GLFW_KEY_ESCAPE && this.gizmo != null && this.gizmo.isDragging()) {
+    public boolean keyPressed(KeyEvent event) {
+        if (event.isEscape() && this.gizmo != null && this.gizmo.isDragging()) {
             this.gizmo.cancel();
             return true;
         }
-        return super.keyPressed(keyCode, scanCode, modifiers);
+        return super.keyPressed(event);
     }
 
     /** Builds the page again in place, keeping its scroll and dropping its focus. */
@@ -188,6 +202,7 @@ public class UiPanelScreen extends Screen {
      * screen does nothing with it.
      *
      * @param mouseX the pointer in GUI pixels
+     * @param button the button, one of {@link InputConstants}'s mouse buttons
      */
     protected boolean clickedOutside(double mouseX, double mouseY, int button) {
         return false;

@@ -2,7 +2,7 @@ package fr.lacaleche.glue.client.ui;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.ContainerObjectSelectionList;
 import net.minecraft.client.gui.components.Tooltip;
@@ -53,16 +53,16 @@ public final class UiRowList extends ContainerObjectSelectionList<UiRowList.Entr
     }
 
     @Override
-    protected void renderListBackground(GuiGraphics graphics) {
+    protected void extractListBackground(GuiGraphicsExtractor graphics) {
     }
 
     @Override
-    protected void renderListSeparators(GuiGraphics graphics) {
+    protected void extractListSeparators(GuiGraphicsExtractor graphics) {
     }
 
     @Override
-    protected void renderScrollbar(GuiGraphics graphics) {
-        if (!this.scrollbarVisible()) return;
+    protected void extractScrollbar(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
+        if (!this.scrollable()) return;
 
         int x = this.scrollBarX();
         int y = this.scrollBarY();
@@ -125,11 +125,15 @@ public final class UiRowList extends ContainerObjectSelectionList<UiRowList.Entr
         }
 
         @Override
-        public void render(GuiGraphics graphics, int index, int top, int left, int width, int height,
-                int mouseX, int mouseY, boolean hovered, float partialTick) {
+        public void extractContent(GuiGraphicsExtractor graphics, int mouseX, int mouseY, boolean hovered,
+                float partialTick) {
+            int left = this.getX();
+            int top = this.getContentY();
+            int width = this.getWidth();
+            int height = this.getContentHeight();
             if (this.label == null) {
                 this.control.setRectangle(width, height, left, top);
-                this.control.render(graphics, mouseX, mouseY, partialTick);
+                this.control.extractRenderState(graphics, mouseX, mouseY, partialTick);
                 return;
             }
 
@@ -140,10 +144,10 @@ public final class UiRowList extends ContainerObjectSelectionList<UiRowList.Entr
             int controlWidth = Math.min(style.controlWidth(), width / 2);
             int labelWidth = width - controlWidth - 2 * style.padding();
             Font font = Minecraft.getInstance().font;
-            graphics.drawString(font, Language.getInstance().getVisualOrder(font.substrByWidth(this.label, labelWidth)),
+            graphics.text(font, Language.getInstance().getVisualOrder(font.substrByWidth(this.label, labelWidth)),
                     left + style.padding(), top + (height - 8) / 2, style.text());
             this.control.setRectangle(controlWidth, height, left + width - controlWidth, top);
-            this.control.render(graphics, mouseX, mouseY, partialTick);
+            this.control.extractRenderState(graphics, mouseX, mouseY, partialTick);
         }
 
         @Override
@@ -166,13 +170,16 @@ public final class UiRowList extends ContainerObjectSelectionList<UiRowList.Entr
         }
 
         @Override
-        public void render(GuiGraphics graphics, int index, int top, int left, int width, int height,
-                int mouseX, int mouseY, boolean hovered, float partialTick) {
+        public void extractContent(GuiGraphicsExtractor graphics, int mouseX, int mouseY, boolean hovered,
+                float partialTick) {
+            int left = this.getX();
+            int width = this.getWidth();
+            int bottom = this.getContentBottom();
             Font font = Minecraft.getInstance().font;
-            int y = top + height - font.lineHeight - 1;
-            graphics.drawString(font, Language.getInstance().getVisualOrder(font.substrByWidth(this.title, width)),
+            int y = bottom - font.lineHeight - 1;
+            graphics.text(font, Language.getInstance().getVisualOrder(font.substrByWidth(this.title, width)),
                     left, y, UiStyle.DEFAULT.muted());
-            graphics.fill(left, top + height - 1, left + width, top + height, UiStyle.DEFAULT.control());
+            graphics.fill(left, bottom - 1, left + width, bottom, UiStyle.DEFAULT.control());
         }
 
         @Override

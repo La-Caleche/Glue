@@ -53,7 +53,7 @@ public final class FramebuffersPage implements UiPage {
         rows.wide(new UiButton(text("next"), () -> framebuffers.turnPage(1)));
         rows.wide(new UiButton(text("show_on_hud"), () -> {
             framebuffers.setOnHud(true);
-            Minecraft.getInstance().setScreen(null);
+            Minecraft.getInstance().gui.setScreen(null);
         }));
 
         builder.section(text("buffers"));

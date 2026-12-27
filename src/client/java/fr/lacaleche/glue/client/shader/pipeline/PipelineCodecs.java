@@ -1,9 +1,10 @@
 package fr.lacaleche.glue.client.shader.pipeline;
 
-import com.mojang.blaze3d.pipeline.BlendFunction;
-import com.mojang.blaze3d.pipeline.RenderPipeline;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
-import com.mojang.blaze3d.vertex.VertexFormat;
+import com.mojang.renderpearl.api.pipeline.BlendFunction;
+import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
+import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+import com.mojang.renderpearl.api.vertex.VertexFormat;
 import com.mojang.serialization.Codec;
 import fr.lacaleche.glue.client.shader.GluePipeline;
 import net.minecraft.client.renderer.RenderPipelines;
@@ -23,8 +24,8 @@ import java.util.function.Function;
  */
 public final class PipelineCodecs {
 
-    public static final Codec<VertexFormat.Mode> VERTEX_FORMAT_MODE_CODEC =
-            Codec.STRING.xmap(s -> VertexFormat.Mode.valueOf(s.toUpperCase()), Enum::name);
+    public static final Codec<PrimitiveTopology> VERTEX_FORMAT_MODE_CODEC =
+            Codec.STRING.xmap(s -> PrimitiveTopology.valueOf(s.toUpperCase()), Enum::name);
     public static final Codec<GluePipeline.PipelineCategory> CATEGORY_CODEC =
             Codec.STRING.xmap(s -> GluePipeline.PipelineCategory.valueOf(s.toUpperCase()), e -> e.name().toLowerCase());
 
@@ -32,8 +33,6 @@ public final class PipelineCodecs {
     }
 
     public enum SnippetKey implements StringRepresentable {
-        MATRICES_PROJECTION("matrices_projection", RenderPipelines.MATRICES_PROJECTION_SNIPPET),
-        FOG("fog", RenderPipelines.FOG_SNIPPET),
         GLOBALS("globals", RenderPipelines.GLOBALS_SNIPPET),
         MATRICES_FOG("matrices_fog", RenderPipelines.MATRICES_FOG_SNIPPET),
         MATRICES_FOG_LIGHT_DIR("matrices_fog_light_dir", RenderPipelines.MATRICES_FOG_LIGHT_DIR_SNIPPET),
@@ -66,7 +65,7 @@ public final class PipelineCodecs {
 
     public enum VertexFormatKey implements StringRepresentable {
         BLOCK("block", DefaultVertexFormat.BLOCK),
-        NEW_ENTITY("new_entity", DefaultVertexFormat.NEW_ENTITY),
+        ENTITY("entity", DefaultVertexFormat.ENTITY),
         PARTICLE("particle", DefaultVertexFormat.PARTICLE),
         POSITION("position", DefaultVertexFormat.POSITION),
         POSITION_COLOR("position_color", DefaultVertexFormat.POSITION_COLOR),

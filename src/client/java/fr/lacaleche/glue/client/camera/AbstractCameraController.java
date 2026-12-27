@@ -1,9 +1,11 @@
 package fr.lacaleche.glue.client.camera;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.Projection;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
 
@@ -16,6 +18,7 @@ public abstract class AbstractCameraController extends Camera {
     protected float lastMouseX;
     protected float lastMouseY;
 
+    @Override
     public float getFov() { return fov; }
     public void setFov(float fov) { this.fov = fov; }
 
@@ -25,6 +28,11 @@ public abstract class AbstractCameraController extends Camera {
     public boolean isDragging() { return isDragging; }
     public int getDragButton() { return dragButton; }
 
+    /**
+     * Starts a drag from a mouse position.
+     *
+     * @param button the pressed button, one of {@link InputConstants}'s mouse buttons
+     */
     public void startDrag(float mouseX, float mouseY, int button) {
         isDragging = true;
         dragButton = button;
@@ -63,9 +71,9 @@ public abstract class AbstractCameraController extends Camera {
 
     public Matrix4f buildViewMatrix() {
         PoseStack matrices = new PoseStack();
-        matrices.mulPose(Axis.XP.rotationDegrees(this.getXRot()));
-        matrices.mulPose(Axis.YP.rotationDegrees(this.getYRot() + 180.0f));
-        Vec3 pos = this.getPosition();
+        matrices.rotateDegrees(Axis.XP, this.xRot());
+        matrices.rotateDegrees(Axis.YP, this.yRot() + 180.0f);
+        Vec3 pos = this.position();
         matrices.translate(-pos.x, -pos.y, -pos.z);
         return new Matrix4f(matrices.last().pose());
     }
@@ -74,21 +82,22 @@ public abstract class AbstractCameraController extends Camera {
         buildViewMatrix().get(output);
     }
 
+    /** The camera's projection as the game builds its own, with reversed depth: 1 at the near plane, 0 at the far one. */
     public Matrix4f buildProjectionMatrix(float width, float height) {
-        return new Matrix4f().perspective(
-                (float) Math.toRadians(fov),
-                width / height,
-                0.05f,
-                depthFar);
+        Projection projection = new Projection();
+        projection.setupPerspective(0.05f, depthFar, fov, width, height);
+        return projection.getMatrix(new Matrix4f());
     }
 
     protected void initializeFromGame() {
         Minecraft client = Minecraft.getInstance();
         if (client.level != null && client.player != null) {
-            super.setup(client.level, client.player, true, false, 1.0f);
+            this.setLevel(client.level);
+            this.setEntity(client.player);
         }
     }
 
+    @Override
     public abstract void tick();
 
     public void cleanup() {}

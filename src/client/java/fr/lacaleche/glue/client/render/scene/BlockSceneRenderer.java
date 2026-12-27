@@ -2,16 +2,21 @@ package fr.lacaleche.glue.client.render.scene;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.LightTexture;
-import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.block.BlockRenderDispatcher;
+import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.renderer.block.BlockModelRenderState;
+import net.minecraft.client.renderer.block.BlockModelResolver;
+import net.minecraft.client.renderer.block.model.BlockDisplayContext;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.core.BlockPos;
+import net.minecraft.util.LightCoordsUtil;
 import net.minecraft.world.level.block.RenderShape;
 import net.minecraft.world.level.block.state.BlockState;
+import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
 
 public class BlockSceneRenderer extends AbstractSceneRenderer {
+
+    private static final BlockDisplayContext BLOCK_DISPLAY = BlockDisplayContext.create();
 
     public enum CoordinateMode {
         RELATIVE,
@@ -103,14 +108,24 @@ public class BlockSceneRenderer extends AbstractSceneRenderer {
     protected void renderScene(Minecraft client, PoseStack matrices) {
         if (client.level == null) return;
 
-        BlockPos center = centerPos;
-        if (center == null) {
-            if (client.player == null) return;
-            center = client.player.getOnPos();
-        }
+        BlockPos center = sceneCenter(client);
+        if (center == null) return;
 
-        BlockRenderDispatcher blockRenderer = client.getBlockRenderer();
-        MultiBufferSource.BufferSource bufferSource = client.renderBuffers().bufferSource();
+        drawSubmits(collector -> {
+            submitBlocks(client, matrices, center, collector);
+            renderExtras(client, matrices, center, collector);
+        });
+    }
+
+    /** The centre asked for, else the block the player stands on, else null. */
+    private @Nullable BlockPos sceneCenter(Minecraft client) {
+        if (centerPos != null) return centerPos;
+        return client.player == null ? null : client.player.getOnPos();
+    }
+
+    private void submitBlocks(Minecraft client, PoseStack matrices, BlockPos center, SubmitNodeCollector collector) {
+        BlockModelResolver models = new BlockModelResolver(client.getModelManager());
+        BlockModelRenderState model = new BlockModelRenderState();
 
         for (int x = -halfExtentX; x <= halfExtentX; x++) {
             for (int y = minY; y <= maxY; y++) {
@@ -122,30 +137,23 @@ public class BlockSceneRenderer extends AbstractSceneRenderer {
 
                     matrices.pushPose();
                     renderBlock(matrices, worldPos, blockState, x, y, z);
-                    blockRenderer.renderSingleBlock(
-                            blockState,
-                            matrices,
-                            bufferSource,
-                            LightTexture.FULL_BRIGHT,
-                            OverlayTexture.NO_OVERLAY);
+                    models.update(model, blockState, BLOCK_DISPLAY);
+                    model.submit(matrices, collector, LightCoordsUtil.FULL_BRIGHT, OverlayTexture.NO_OVERLAY, 0);
                     matrices.popPose();
                 }
             }
         }
-
-        bufferSource.endBatch();
-        renderExtras(client, matrices, center, bufferSource);
     }
 
     /**
-     * Called after all blocks have been rendered.
-     * Override to add extra geometry (entities, particles, overlays) into the same FBO pass.
+     * Called after all blocks have been submitted.
+     * Override to add extra geometry (entities, particles, overlays) into the same pass.
      *
-     * @param center       The world-space center used to fetch blocks this frame.
-     * @param bufferSource Buffer source, already flushed — call endBatch() again after drawing.
+     * @param center    The world-space center used to fetch blocks this frame.
+     * @param collector Takes the geometry, drawn once this returns.
      */
     protected void renderExtras(Minecraft client, PoseStack matrices, BlockPos center,
-                                MultiBufferSource.BufferSource bufferSource) {
+                                SubmitNodeCollector collector) {
     }
 
     /**

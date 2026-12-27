@@ -1,12 +1,12 @@
 [versions]
-minecraft = "1.21.8"
-fabric-loader = "0.18.4"
-fabric = "0.136.1+1.21.8"
+minecraft = "26.3"
+fabric-loader = "0.20.1"
+fabric = "0.170.0+26.3"
 
-iris = "1.9.6+1.21.8-fabric"
-sodium = "mc1.21.8-0.7.3-fabric"
+iris = "1.12.3+26.3-fabric"
+sodium = "mc26.3-0.9.4-fabric"
 junit = "5.10.1"
-lwjgl-nfd = "3.3.3"
+lwjgl-nfd = "3.4.3"
 
 [libraries]
 minecraft = { module = "com.mojang:minecraft", version.ref = "minecraft" }

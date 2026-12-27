@@ -5,7 +5,7 @@ import fr.lacaleche.glue.client.shader.PostShaderHandle;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 import net.minecraft.client.renderer.LevelTargetBundle;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -21,7 +21,7 @@ public class PostShaderRegistry extends GlueRegistry {
         super(modId);
     }
 
-    public PostShaderRegistry(String modId, Function<String, ResourceLocation> idFunction) {
+    public PostShaderRegistry(String modId, Function<String, Identifier> idFunction) {
         super(modId, idFunction);
     }
 
@@ -29,8 +29,8 @@ public class PostShaderRegistry extends GlueRegistry {
         return register(name, LevelTargetBundle.MAIN_TARGETS);
     }
 
-    public PostShaderHandle register(String name, Set<ResourceLocation> externalTargets) {
-        ResourceLocation id = this.id(name);
+    public PostShaderHandle register(String name, Set<Identifier> externalTargets) {
+        Identifier id = this.id(name);
         PostShaderHandle handle = new PostShaderHandle(id, externalTargets);
         GlueClientRegistries.POST_CHAINS.register(id, handle);
         this.handles.add(handle);

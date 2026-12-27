@@ -1,7 +1,7 @@
-image: eclipse-temurin:21-jdk
+image: eclipse-temurin:25-jdk
 
 variables:
-  # Loom remappers share the build JVM; bound concurrency and override the 1 GiB local heap.
+  # The projects share the build JVM; bound concurrency and override the 3 GiB local heap.
   GRADLE_OPTS: >-
     -Dorg.gradle.daemon=false
     -Dorg.gradle.jvmargs=-Xmx4g
@@ -24,9 +24,9 @@ stages:
 check:
   stage: check
   script:
-    # check covers the tests and the static analysis; remapJar also validates resource expansion and
+    # check covers the tests and the static analysis; jar also validates resource expansion and
     # jar packaging.
-    - ./gradlew check remapJar
+    - ./gradlew check jar
   rules:
     - if: $CI_COMMIT_BRANCH
 
@@ -36,7 +36,7 @@ publish:
     - ./gradlew test
         :publish
         :glue-gametest:publish
-        :glue-showcase:remapJar
+        :glue-showcase:jar
   artifacts:
     paths:
       - build/libs/*.jar

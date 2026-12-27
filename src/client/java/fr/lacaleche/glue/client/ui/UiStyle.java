@@ -1,7 +1,10 @@
 package fr.lacaleche.glue.client.ui;
 
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractWidget;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.ComponentUtils;
+import net.minecraft.network.chat.Style;
 
 /**
  * The kit's one look: ARGB colours and metrics in GUI pixels. Widgets and {@link UiScreen} read
@@ -63,11 +66,28 @@ public record UiStyle(
     }
 
     /** Draws a control's background, lighter when hovered or focused, and its focus outline. */
-    public void drawControl(GuiGraphics graphics, AbstractWidget widget) {
+    public void drawControl(GuiGraphicsExtractor graphics, AbstractWidget widget) {
         int x = widget.getX();
         int y = widget.getY();
         boolean lit = widget.active && widget.isHoveredOrFocused();
         graphics.fill(x, y, widget.getRight(), widget.getBottom(), lit ? this.hover : this.control);
-        if (widget.isFocused()) graphics.renderOutline(x, y, widget.getWidth(), widget.getHeight(), this.focus);
+        if (widget.isFocused()) graphics.outline(x, y, widget.getWidth(), widget.getHeight(), this.focus);
+    }
+
+    /**
+     * Draws one line of text centred between two edges, scrolling it when it does not fit. A colour the
+     * text has of its own wins over the given one.
+     */
+    static void scrollingText(GuiGraphicsExtractor graphics, Component text, int left, int top, int right, int bottom,
+            int color) {
+        scrollingText(graphics, text, (left + right) / 2, left, top, right, bottom, color);
+    }
+
+    /** The same, centred on a given position as far as the edges allow. */
+    static void scrollingText(GuiGraphicsExtractor graphics, Component text, int centerX, int left, int top, int right,
+            int bottom, int color) {
+        Component colored = ComponentUtils.mergeStyles(text, Style.EMPTY.withColor(color));
+        graphics.textRenderer(GuiGraphicsExtractor.HoveredTextEffects.NONE)
+                .acceptScrolling(colored, centerX, left, right, top, bottom);
     }
 }

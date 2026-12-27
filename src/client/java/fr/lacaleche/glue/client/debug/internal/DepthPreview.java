@@ -42,27 +42,16 @@ final class DepthPreview {
             GL11.glBindTexture(GL11.GL_TEXTURE_2D, depthTexture);
             GL11.glGetTexImage(GL11.GL_TEXTURE_2D, 0, GL11.GL_DEPTH_COMPONENT, GL11.GL_FLOAT, depths);
             float[] samples = new float[SIZE * SIZE];
-            float min = 1.0F;
-            float max = 0.0F;
             for (int y = 0; y < SIZE; y++) {
                 int row = y * height / SIZE;
                 for (int x = 0; x < SIZE; x++) {
-                    float depth = depths.get(row * width + x * width / SIZE);
-                    samples[y * SIZE + x] = depth;
-                    if (depth < 1.0F) {
-                        min = Math.min(min, depth);
-                        max = Math.max(max, depth);
-                    }
+                    samples[y * SIZE + x] = depths.get(row * width + x * width / SIZE);
                 }
             }
-            if (max <= min) {
-                min = 0.0F;
-                max = 1.0F;
-            }
 
-            float range = max - min;
-            for (int i = 0; i < samples.length; i++) {
-                byte shade = samples[i] < 1.0F ? (byte) ((1.0F - (samples[i] - min) / range) * 255.0F) : 0;
+            byte[] shades = shades(samples);
+            for (int i = 0; i < shades.length; i++) {
+                byte shade = shades[i];
                 pixels.put(i * 4, shade).put(i * 4 + 1, shade).put(i * 4 + 2, shade).put(i * 4 + 3, (byte) 255);
             }
             resetUnpack();
@@ -74,6 +63,31 @@ final class DepthPreview {
         }
         this.sourceWidth = width;
         this.sourceHeight = height;
+    }
+
+    /**
+     * The grey of each depth, stretched from the farthest drawn, black, to the nearest, white. The depth is
+     * reversed, 1 at the near plane; the sky keeps the clear value, 0, stays black and is left out of the range.
+     */
+    static byte[] shades(float[] depths) {
+        float min = 1.0F;
+        float max = 0.0F;
+        for (float depth : depths) {
+            if (depth <= 0.0F) continue;
+
+            min = Math.min(min, depth);
+            max = Math.max(max, depth);
+        }
+        if (max <= min) {
+            min = 0.0F;
+            max = 1.0F;
+        }
+
+        byte[] shades = new byte[depths.length];
+        for (int i = 0; i < depths.length; i++) {
+            if (depths[i] > 0.0F) shades[i] = (byte) ((depths[i] - min) / (max - min) * 255.0F);
+        }
+        return shades;
     }
 
     /** The last preview, sized as its source so a view keeps the frame's aspect, or null before one. */

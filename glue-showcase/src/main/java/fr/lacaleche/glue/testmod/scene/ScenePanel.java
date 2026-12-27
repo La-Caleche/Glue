@@ -3,7 +3,7 @@ package fr.lacaleche.glue.testmod.scene;
 import fr.lacaleche.glue.client.ui.UiRowList;
 import fr.lacaleche.glue.client.ui.UiStyle;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.navigation.ScreenRectangle;
 
 import java.util.function.Consumer;
@@ -30,9 +30,9 @@ final class ScenePanel {
     }
 
     /** Draws the panel behind the rows and the mouse controls at the top left, in the kit's colours. */
-    static void renderHud(GuiGraphics graphics, Font font, UiRowList rows, String controls) {
+    static void renderHud(GuiGraphicsExtractor graphics, Font font, UiRowList rows, String controls) {
         UiStyle style = UiStyle.DEFAULT;
         graphics.fill(rows.getX(), rows.getY(), rows.getRight(), rows.getBottom(), style.panel());
-        graphics.drawString(font, controls, style.padding(), style.padding(), style.text());
+        graphics.text(font, controls, style.padding(), style.padding(), style.text());
     }
 }

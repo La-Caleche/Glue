@@ -3,27 +3,34 @@ package fr.lacaleche.glue.client.debug;
 import com.google.common.collect.Maps;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import fr.lacaleche.glue.client.render.WorldLines;
 import fr.lacaleche.glue.math.Color;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
-import net.minecraft.Util;
+import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderType;
-import net.minecraft.client.renderer.ShapeRenderer;
-import net.minecraft.client.renderer.debug.DebugRenderer;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.core.BlockPos;
+import net.minecraft.network.chat.Component;
+import net.minecraft.util.ARGB;
+import net.minecraft.util.LightCoordsUtil;
+import net.minecraft.util.Util;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 
 import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
 
-public abstract class GlueDebugRenderer implements DebugRenderer.SimpleDebugRenderer {
+public abstract class GlueDebugRenderer {
 
     protected static final int LEFT_PADDING = 5;
+    private static final float TEXT_SCALE = 0.01F;
     private final Map<ElementType, Map<BlockPos, Drawable>> drawables = Maps.newHashMap();
     public boolean enabled = false;
 
@@ -55,7 +62,14 @@ public abstract class GlueDebugRenderer implements DebugRenderer.SimpleDebugRend
                 request.consumer(), request.force());
     }
 
-    public void renderElements(PoseStack matrices, MultiBufferSource vertexConsumers, double cameraX, double cameraY,
+    /**
+     * Submits what this renderer shows in the world. {@code matrices} is relative to the camera, whose rotation the
+     * model-view already carries. Called once per level frame by {@link DebugManager}.
+     */
+    public abstract void render(PoseStack matrices, SubmitNodeCollector collector, double cameraX, double cameraY,
+                                double cameraZ);
+
+    public void renderElements(PoseStack matrices, SubmitNodeCollector collector, double cameraX, double cameraY,
                                double cameraZ) {
         if (!this.enabled)
             return;
@@ -66,74 +80,105 @@ public abstract class GlueDebugRenderer implements DebugRenderer.SimpleDebugRend
 
         this.drawables.computeIfPresent(ElementType.MARKER, (type, map) -> {
             map.entrySet().removeIf((entry) -> l > entry.getValue().removalTime);
-            map.forEach((pos, drawable) -> this.renderMarker(matrices, vertexConsumers, pos, drawable));
+            map.forEach((pos, drawable) -> this.renderMarker(matrices, collector, pos, drawable));
             return map;
         });
 
         this.drawables.computeIfPresent(ElementType.OUTLINE, (type, map) -> {
             map.entrySet().removeIf((entry) -> l > entry.getValue().removalTime);
-            map.forEach((pos, drawable) -> this.renderOutline(client, matrices, vertexConsumers, pos, drawable, cameraX,
+            map.forEach((pos, drawable) -> this.renderOutline(client, matrices, collector, pos, drawable, cameraX,
                     cameraY, cameraZ));
             return map;
         });
 
         this.drawables.computeIfPresent(ElementType.BOX, (type, map) -> {
             map.entrySet().removeIf((entry) -> l > entry.getValue().removalTime);
-            map.forEach((pos, drawable) -> this.renderBox(matrices, vertexConsumers, pos, drawable, cameraX, cameraY,
+            map.forEach((pos, drawable) -> this.renderBox(matrices, collector, pos, drawable, cameraX, cameraY,
                     cameraZ));
             return map;
         });
     }
 
-    public void renderHud(GuiGraphics context) {
+    public void renderHud(GuiGraphicsExtractor context) {
     }
 
-    protected void renderMarker(PoseStack matrices, MultiBufferSource vertexConsumers, BlockPos pos,
+    protected void renderMarker(PoseStack matrices, SubmitNodeCollector collector, BlockPos pos,
                                 Drawable drawable) {
-        DebugRenderer.renderFilledBox(matrices, vertexConsumers, pos, 0, drawable.getRed(), drawable.getGreen(),
-                drawable.getBlue(), drawable.getAlpha() * 0.75F);
-        this.renderDrawableText(matrices, vertexConsumers, pos, drawable);
+        Vec3 camera = Minecraft.getInstance().gameRenderer.mainCamera().position();
+        int color = ARGB.colorFromFloat(drawable.getAlpha() * 0.75F, drawable.getRed(), drawable.getGreen(),
+                drawable.getBlue());
+        matrices.pushPose();
+        matrices.translate(pos.getX() - camera.x, pos.getY() - camera.y, pos.getZ() - camera.z);
+        collector.submitCustomGeometry(matrices, RenderTypes.debugFilledBox(),
+                (pose, consumer) -> unitCube(pose, consumer, color));
+        matrices.popPose();
+        this.renderDrawableText(matrices, collector, pos, drawable);
     }
 
-    protected void renderBox(PoseStack matrices, MultiBufferSource vertexConsumers, BlockPos pos, Drawable drawable,
+    protected void renderBox(PoseStack matrices, SubmitNodeCollector collector, BlockPos pos, Drawable drawable,
                              double cameraX, double cameraY, double cameraZ) {
-        VertexConsumer vertexConsumer = vertexConsumers.getBuffer(RenderType.lines());
-
-        AABB box = (new AABB(BlockPos.ZERO)).inflate(0.002).deflate(0.0025 * drawable.size)
-                .move(pos.getX(), pos.getY(), pos.getZ()).move(-cameraX, -cameraY, -cameraZ);
-        ShapeRenderer.renderLineBox(matrices, vertexConsumer, box.minX, box.minY, box.minZ, box.maxX, box.maxY,
-                box.maxZ,
-                drawable.getRed(), drawable.getGreen(), drawable.getBlue(), drawable.getAlpha());
-
-        this.renderDrawableText(matrices, vertexConsumers, pos, drawable);
+        AABB box = new AABB(BlockPos.ZERO).inflate(0.002).deflate(0.0025 * drawable.size);
+        matrices.pushPose();
+        matrices.translate(pos.getX() - cameraX, pos.getY() - cameraY, pos.getZ() - cameraZ);
+        collector.submitShapeOutline(matrices, Shapes.create(box), WorldLines.type(), drawable.color,
+                WorldLines.width(), false);
+        matrices.popPose();
+        this.renderDrawableText(matrices, collector, pos, drawable);
     }
 
-    protected void renderOutline(Minecraft client, PoseStack matrices, MultiBufferSource vertexConsumers, BlockPos pos,
+    protected void renderOutline(Minecraft client, PoseStack matrices, SubmitNodeCollector collector, BlockPos pos,
                                  Drawable drawable, double cameraX, double cameraY, double cameraZ) {
         if (client.level == null)
             return;
-        final VoxelShape voxelShape = client.level.getBlockState(pos).getOcclusionShape();
-        final VertexConsumer vertexConsumer = vertexConsumers.getBuffer(RenderType.lines());
-
-        DebugRenderer.renderVoxelShape(matrices, vertexConsumer, voxelShape, -cameraX, -cameraY, -cameraZ, 1.0F, 1.0F,
-                1.0F,
-                1.0F, true);
-        this.renderDrawableText(matrices, vertexConsumers, pos, drawable);
+        VoxelShape voxelShape = client.level.getBlockState(pos).getOcclusionShape();
+        matrices.pushPose();
+        matrices.translate(-cameraX, -cameraY, -cameraZ);
+        for (AABB box : voxelShape.toAabbs()) {
+            collector.submitShapeOutline(matrices, Shapes.create(box), WorldLines.type(), 0xFFFFFFFF,
+                    WorldLines.width(), false);
+        }
+        matrices.popPose();
+        this.renderDrawableText(matrices, collector, pos, drawable);
     }
 
-    protected void renderDrawableText(PoseStack matrices, MultiBufferSource vertexConsumers, BlockPos pos,
+    protected void renderDrawableText(PoseStack matrices, SubmitNodeCollector collector, BlockPos pos,
                                       Drawable drawable) {
-        if (!drawable.message.isEmpty()) {
-            double d = (double) pos.getX() + 0.5;
-            double e = (double) pos.getY() + 1.2;
-            double f = (double) pos.getZ() + 0.5;
-            DebugRenderer.renderFloatingText(matrices, vertexConsumers, drawable.message, d, e, f, -1, 0.01F, true,
-                    0.0F,
-                    true);
+        if (drawable.message.isEmpty())
+            return;
+        Minecraft client = Minecraft.getInstance();
+        Camera camera = client.gameRenderer.mainCamera();
+        Vec3 cameraPos = camera.position();
+        matrices.pushPose();
+        matrices.translate(pos.getX() + 0.5 - cameraPos.x, pos.getY() + 1.27 - cameraPos.y,
+                pos.getZ() + 0.5 - cameraPos.z);
+        matrices.rotate(camera.rotation());
+        matrices.scale(TEXT_SCALE, -TEXT_SCALE, TEXT_SCALE);
+        collector.submitText(matrices, -client.font.width(drawable.message) / 2.0F, 0.0F,
+                Component.literal(drawable.message).getVisualOrderText(), false, Font.DisplayMode.SEE_THROUGH,
+                LightCoordsUtil.FULL_BRIGHT, 0xFFFFFFFF, 0, 0);
+        matrices.popPose();
+    }
+
+    private static void unitCube(PoseStack.Pose pose, VertexConsumer consumer, int color) {
+        for (int x = 0; x <= 1; x++) {
+            quad(pose, consumer, color, x, 0, 0, x, 1, 0, x, 1, 1, x, 0, 1);
+        }
+        for (int y = 0; y <= 1; y++) {
+            quad(pose, consumer, color, 0, y, 0, 1, y, 0, 1, y, 1, 0, y, 1);
+        }
+        for (int z = 0; z <= 1; z++) {
+            quad(pose, consumer, color, 0, 0, z, 1, 0, z, 1, 1, z, 0, 1, z);
         }
     }
 
-    protected void drawRight(GuiGraphics context, List<String> strings, Minecraft client) {
+    /** One quad from the coordinates of its four corners, in order around it. */
+    private static void quad(PoseStack.Pose pose, VertexConsumer consumer, int color, float... corners) {
+        for (int i = 0; i < corners.length; i += 3) {
+            consumer.addVertex(pose, corners[i], corners[i + 1], corners[i + 2]).setColor(color);
+        }
+    }
+
+    protected void drawRight(GuiGraphicsExtractor context, List<String> strings, Minecraft client) {
         for (int i = 0; i < strings.size(); i++) {
             String text = strings.get(i);
             if (text == null || text.isEmpty()) {
@@ -145,7 +190,7 @@ public abstract class GlueDebugRenderer implements DebugRenderer.SimpleDebugRend
             context.pose().translate(client.getWindow().getGuiScaledWidth() - width - LEFT_PADDING,
                     25 + i * (client.font.lineHeight + 1));
             context.fill(-1, -1, width, client.font.lineHeight, -1873784752);
-            context.drawString(client.font, text, 0, 0, -2039584, false);
+            context.text(client.font, text, 0, 0, -2039584, false);
 
             context.pose().popMatrix();
         }

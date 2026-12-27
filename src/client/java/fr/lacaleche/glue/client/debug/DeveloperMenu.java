@@ -11,7 +11,7 @@ import fr.lacaleche.glue.client.ui.UiPageBuilder;
 import fr.lacaleche.glue.client.ui.UiScreen;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
-import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
+import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenKeyboardEvents;
 import net.fabricmc.loader.api.FabricLoader;
@@ -22,11 +22,11 @@ import net.minecraft.client.gui.components.events.ContainerEventHandler;
 import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.client.input.KeyEvent;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.Nullable;
-import org.lwjgl.glfw.GLFW;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -42,10 +42,10 @@ import java.util.function.Supplier;
  */
 public final class DeveloperMenu {
 
-    private static final KeyMapping KEY = new KeyMapping("key.glue.developer_menu", InputConstants.Type.KEYSYM,
-            GLFW.GLFW_KEY_F8, "key.categories.glue");
-    private static final DeveloperPages PAGES = new DeveloperPages();
     private static final String GLUE = "glue";
+    private static final KeyMapping KEY = new KeyMapping("key.glue.developer_menu", InputConstants.KEY_F8,
+            KeyMapping.Category.register(Identifier.fromNamespaceAndPath(GLUE, "main")));
+    private static final DeveloperPages PAGES = new DeveloperPages();
 
     private DeveloperMenu() {
     }
@@ -58,7 +58,7 @@ public final class DeveloperMenu {
      * @throws IllegalStateException once the client has started
      * @throws IllegalArgumentException if the id is already registered
      */
-    public static void register(ResourceLocation id, boolean needsWorld, Supplier<UiPage> page) {
+    public static void register(Identifier id, boolean needsWorld, Supplier<UiPage> page) {
         PAGES.register(id, needsWorld, page);
     }
 
@@ -75,27 +75,27 @@ public final class DeveloperMenu {
         }
         if (groups.isEmpty()) return;
 
-        minecraft.setScreen(new MenuScreen(minecraft.screen, groups));
+        minecraft.gui.setScreen(new MenuScreen(minecraft.gui.screen(), groups));
     }
 
     @ApiStatus.Internal
     public static void bootstrap() {
-        KeyBindingHelper.registerKeyBinding(KEY);
+        KeyMappingHelper.registerKeyMapping(KEY);
         Framebuffers.INSTANCE.register();
-        register(ResourceLocation.fromNamespaceAndPath(GLUE, "framebuffers"), true, FramebuffersPage::new);
+        register(Identifier.fromNamespaceAndPath(GLUE, "framebuffers"), true, FramebuffersPage::new);
         RaycastPage.register();
-        register(ResourceLocation.fromNamespaceAndPath(GLUE, "raycast"), true, RaycastPage::new);
+        register(Identifier.fromNamespaceAndPath(GLUE, "raycast"), true, RaycastPage::new);
 
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             while (KEY.consumeClick()) {
-                if (client.screen == null) open();
+                if (client.gui.screen() == null) open();
             }
         });
         ScreenEvents.AFTER_INIT.register((client, screen, width, height) -> {
             if (!(screen instanceof TitleScreen)) return;
 
-            ScreenKeyboardEvents.afterKeyPress(screen).register((current, key, scancode, modifiers) -> {
-                if (KEY.matches(key, scancode)) open();
+            ScreenKeyboardEvents.afterKeyPress(screen).register((current, event) -> {
+                if (KEY.matches(event)) open();
             });
         });
         ClientLifecycleEvents.CLIENT_STARTED.register(client -> PAGES.close());
@@ -124,12 +124,12 @@ public final class DeveloperMenu {
         }
 
         @Override
-        public boolean keyPressed(int key, int scancode, int modifiers) {
-            if (KEY.matches(key, scancode) && !typing(this.getFocused())) {
+        public boolean keyPressed(KeyEvent event) {
+            if (KEY.matches(event) && !typing(this.getFocused())) {
                 this.onClose();
                 return true;
             }
-            return super.keyPressed(key, scancode, modifiers);
+            return super.keyPressed(event);
         }
 
         private static boolean typing(@Nullable GuiEventListener focused) {

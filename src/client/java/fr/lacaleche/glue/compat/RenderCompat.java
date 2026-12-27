@@ -1,11 +1,15 @@
 package fr.lacaleche.glue.compat;
 
-import com.mojang.blaze3d.pipeline.RenderPipeline;
+import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+import com.mojang.renderpearl.backend.opengl.GlTexture;
 import fr.lacaleche.glue.Glue;
 import net.fabricmc.loader.api.FabricLoader;
 import net.irisshaders.iris.api.v0.IrisApi;
 import net.irisshaders.iris.api.v0.IrisProgram;
 import net.irisshaders.iris.vertices.ImmediateState;
+import org.jetbrains.annotations.ApiStatus;
+
+import java.util.function.Supplier;
 
 public class RenderCompat {
 
@@ -19,9 +23,7 @@ public class RenderCompat {
     private static int cachedIrisSceneDepthId = -2;
     private static int cachedIrisOpaqueDepthId = -2;
 
-    /**
-     * Must be called at the start of each frame (e.g. WorldRenderEvents.START) to invalidate the cache.
-     */
+    /** Forgets the ids of the last frame; called as each level frame begins. */
     public static void resetFrameCache() {
         cachedIrisMainDepthId = -2;
         cachedIrisSceneDepthId = -2;
@@ -63,6 +65,24 @@ public class RenderCompat {
         }
     }
 
+    /**
+     * Runs {@code action}, in which render types and buffers keep the vertex format their pipeline declares. While the
+     * level is drawn under a shader pack, Iris lengthens the vertices of blocks and entities for the pack's programs,
+     * and a draw that bypasses Iris would read them at the wrong places. Render thread.
+     */
+    @ApiStatus.Internal
+    public static <T> T withDeclaredVertexFormats(Supplier<T> action) {
+        if (!HAS_IRIS) return action.get();
+
+        boolean wasRenderingLevel = ImmediateState.isRenderingLevel;
+        ImmediateState.isRenderingLevel = false;
+        try {
+            return action.get();
+        } finally {
+            ImmediateState.isRenderingLevel = wasRenderingLevel;
+        }
+    }
+
     public static void withIrisFullBypass(Runnable action) {
         if (!HAS_IRIS) {
             action.run();
@@ -92,24 +112,25 @@ public class RenderCompat {
         return ModCompatManager.getFieldValue(pipeline, pipeline.getClass().getName(), "renderTargets", true, Object.class, null);
     }
 
-    public static int getIrisMainDepthGlId() {
-        if (!HAS_IRIS) return -1;
-        if (cachedIrisMainDepthId != -2) return cachedIrisMainDepthId;
+    private static int readDepthGlId(String getter) {
         Object rts = getRenderTargets();
-        if (rts == null) return cachedIrisMainDepthId = -1;
-        Object depthTex = ModCompatManager.invokeRuntime(rts, "getDepthTexture", false, new Class[0], new Object[0], Object.class, null);
-        if (depthTex == null) return cachedIrisMainDepthId = -1;
-        return cachedIrisMainDepthId = ModCompatManager.invokeRuntime(depthTex, "glId", false, new Class[0], new Object[0], Integer.class, -1);
+        if (rts == null) return -1;
+        Object texture = ModCompatManager.invokeRuntime(rts, getter, false, new Class[0], new Object[0], Object.class, null);
+        return texture instanceof GlTexture glTexture ? glTexture.glId() : -1;
     }
 
+    /** The GL id of the depth the pack draws the world with, the hand included. -1 when no pack is active. */
+    public static int getIrisMainDepthGlId() {
+        if (!HAS_IRIS) return -1;
+        if (cachedIrisMainDepthId == -2) cachedIrisMainDepthId = readDepthGlId("getDepthTexture");
+        return cachedIrisMainDepthId;
+    }
+
+    /** The GL id of the pack's depth copied before the hand was drawn. -1 when no pack is active. */
     public static int getIrisSceneDepthGlId() {
         if (!HAS_IRIS) return -1;
-        if (cachedIrisSceneDepthId != -2) return cachedIrisSceneDepthId;
-        Object rts = getRenderTargets();
-        if (rts == null) return cachedIrisSceneDepthId = -1;
-        Object depthTex = ModCompatManager.invokeRuntime(rts, "getDepthTextureNoHand", false, new Class[0], new Object[0], Object.class, null);
-        if (depthTex == null) return cachedIrisSceneDepthId = -1;
-        return cachedIrisSceneDepthId = ModCompatManager.invokeRuntime(depthTex, "glId", false, new Class[0], new Object[0], Integer.class, -1);
+        if (cachedIrisSceneDepthId == -2) cachedIrisSceneDepthId = readDepthGlId("getDepthTextureNoHand");
+        return cachedIrisSceneDepthId;
     }
 
     /**
@@ -118,12 +139,8 @@ public class RenderCompat {
      */
     public static int getIrisOpaqueDepthGlId() {
         if (!HAS_IRIS) return -1;
-        if (cachedIrisOpaqueDepthId != -2) return cachedIrisOpaqueDepthId;
-        Object rts = getRenderTargets();
-        if (rts == null) return cachedIrisOpaqueDepthId = -1;
-        Object depthTex = ModCompatManager.invokeRuntime(rts, "getDepthTextureNoTranslucents", false, new Class[0], new Object[0], Object.class, null);
-        if (depthTex == null) return cachedIrisOpaqueDepthId = -1;
-        return cachedIrisOpaqueDepthId = ModCompatManager.invokeRuntime(depthTex, "glId", false, new Class[0], new Object[0], Integer.class, -1);
+        if (cachedIrisOpaqueDepthId == -2) cachedIrisOpaqueDepthId = readDepthGlId("getDepthTextureNoTranslucents");
+        return cachedIrisOpaqueDepthId;
     }
 
     public static Object[] getIrisRenderTargetArray() {
@@ -133,14 +150,17 @@ public class RenderCompat {
         return ModCompatManager.getFieldValue(rts, rts.getClass().getName(), "targets", true, Object[].class, null);
     }
 
+    private static Integer readInt(Object target, String getter) {
+        return ModCompatManager.invokeRuntime(target, getter, false, new Class[0], new Object[0], Integer.class, null);
+    }
+
     public static int[] getIrisTargetTextures(Object target, String name) {
         if (!HAS_IRIS || target == null) return null;
         try {
-            String className = target.getClass().getName();
-            Integer mainId = ModCompatManager.getFieldValue(target, className, "mainTexture", true, Integer.class, null);
-            Integer altId = ModCompatManager.getFieldValue(target, className, "altTexture", true, Integer.class, null);
-            Integer width = ModCompatManager.getFieldValue(target, className, "width", true, Integer.class, null);
-            Integer height = ModCompatManager.getFieldValue(target, className, "height", true, Integer.class, null);
+            Integer mainId = readInt(target, "getMainTexture");
+            Integer altId = readInt(target, "getAltTexture");
+            Integer width = readInt(target, "getWidth");
+            Integer height = readInt(target, "getHeight");
 
             if (mainId == null || altId == null || width == null || height == null) return null;
             return new int[]{mainId, altId, width, height};

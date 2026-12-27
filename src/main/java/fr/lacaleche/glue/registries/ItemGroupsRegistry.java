@@ -2,7 +2,7 @@ package fr.lacaleche.glue.registries;
 
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.CreativeModeTab;
 
 import java.util.function.Function;
@@ -13,7 +13,7 @@ public class ItemGroupsRegistry extends GlueRegistry {
         super(modId);
     }
 
-    public ItemGroupsRegistry(String modId, Function<String, ResourceLocation> idFunction) {
+    public ItemGroupsRegistry(String modId, Function<String, Identifier> idFunction) {
         super(modId, idFunction);
     }
 

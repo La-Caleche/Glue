@@ -101,7 +101,7 @@ public class TimedPostEffect {
         float rawProgress = Mth.clamp((currentTick + partialTick) / durationTicks, 0f, 1f);
         float progress = progressCurve.apply(rawProgress);
 
-        RenderTarget target = mc.getMainRenderTarget();
+        RenderTarget target = mc.gameRenderer.mainRenderTarget();
         handle.setUniform(uboName, uboSizeBytes, builder -> {
             UniformWriter writer = new UniformWriter(builder, progress);
             uniformWriter.accept(writer);
