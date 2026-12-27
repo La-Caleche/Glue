@@ -26,6 +26,9 @@ public final class RenderClientTests {
 
     public abstract static class Arena extends WorldClientTest {
 
+        protected static final int NOON = 6000;
+        protected static final int MIDNIGHT = 18000;
+
         @Override
         protected final void test() {
             this.world.getServer().runOnServer(server -> {
@@ -40,7 +43,7 @@ public final class RenderClientTests {
                     level.setBlockAndUpdate(new BlockPos(7, y, 7), Blocks.DYED_TERRACOTTA.pick(DyeColor.BLUE).defaultBlockState());
                 }
             });
-            this.time(18000);
+            this.time(MIDNIGHT);
             this.world.getServer().runCommand("summon minecraft:cow 5 0 8 {NoAI:1b,Silent:1b,Invulnerable:1b}");
             this.pose(9, 0, 13, 125, 15);
             this.world.getConnection().waitForChunksRender();
@@ -55,6 +58,11 @@ public final class RenderClientTests {
 
         protected void time(int ticks) {
             this.world.getServer().runCommand("time set " + ticks);
+            this.waitUntil("time synchronized", client -> Math.abs(client.level.getOverworldClockTime() - ticks) < 100);
+        }
+
+        protected void toggleHud() {
+            this.context.runOnClient(client -> client.gui.hud.toggle());
         }
 
         protected void pose(double x, double y, double z, float yaw, float pitch) {
@@ -105,12 +113,12 @@ public final class RenderClientTests {
             try (IrisTest iris = hasIris ? new IrisTest(this.context) : null) {
                 if (iris != null) iris.setEnabled(false);
                 this.world.getServer().runOnServer(server -> server.getPlayerList().getPlayers().getFirst().setGameMode(GameType.SPECTATOR));
-                this.time(6000);
+                this.time(NOON);
                 this.pose(9, 160, 13, 0, 0);
                 this.sky("day-window", 0, 0, 0);
                 this.sky("day-viewport", 0, 0.55, 0.6);
                 this.sky("day-viewport-below-horizon", 35, 0.55, 0.6);
-                this.time(18000);
+                this.time(MIDNIGHT);
                 this.sky("night-window", 0, 0, 0);
                 this.sky("night-viewport", 0, 0.55, 0.6);
                 this.sky("night-viewport-tall", 0, 0.28, 0.85);

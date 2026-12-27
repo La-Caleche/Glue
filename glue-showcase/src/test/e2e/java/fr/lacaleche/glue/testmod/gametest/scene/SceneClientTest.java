@@ -34,7 +34,6 @@ import org.joml.Quaternionf;
 import org.joml.Vector2f;
 import org.joml.Vector3d;
 import org.joml.Vector3f;
-import org.lwjgl.sdl.SDLMouse;
 
 import java.util.function.Supplier;
 
@@ -87,8 +86,8 @@ public final class SceneClientTest extends WorldClientTest {
         this.waitUntil("FPS preview rendered", client -> rendered(client, screen.getSceneRenderer()));
         Vec3 playerPosition = this.context.computeOnClient(client -> client.player.position());
         this.context.runOnClient(client -> screen.mouseClicked(left(screen.width / 2.0, screen.height / 2.0), false));
-        this.game.expect("FPS pointer captured", client -> require(screen.isCapturing()
-                && pointerHidden(client),
+        // Fabric's client tests cancel the game's grabMouse and releaseMouse: the pointer itself never changes here.
+        this.game.expect("FPS pointer captured", client -> require(screen.isCapturing(),
                 "The FPS preview must own the pointer"));
         Vec3 cameraPosition = this.context.computeOnClient(client -> screen.getCameraController().position());
         this.context.runOnClient(client -> {
@@ -107,8 +106,8 @@ public final class SceneClientTest extends WorldClientTest {
             screen.onClose();
         });
         this.context.waitForScreen(null);
-        this.game.expect("FPS disposal", client -> require(!screen.isCapturing() && screen.getSceneRenderer().getFramebuffer() == null
-                && !pointerHidden(client),
+        this.game.expect("FPS disposal", client -> require(!screen.isCapturing()
+                && screen.getSceneRenderer().getFramebuffer() == null,
                 "FPS pointer or render target leaked"));
     }
 
@@ -244,10 +243,6 @@ public final class SceneClientTest extends WorldClientTest {
 
     private static MouseButtonEvent right(double x, double y) {
         return new MouseButtonEvent(x, y, new MouseButtonInfo(InputConstants.MOUSE_BUTTON_RIGHT, 0));
-    }
-
-    private static boolean pointerHidden(Minecraft client) {
-        return SDLMouse.SDL_GetWindowRelativeMouseMode(client.getWindow().handle());
     }
 
     private static boolean rendered(Minecraft client, BlockSceneRenderer renderer) {
