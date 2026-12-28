@@ -16,6 +16,7 @@
     "HudMixin",
     "LevelRendererMixin",
     "ParticleEngineMixin",
+    "shader.post.GameRendererPostEffectsMixin",
     "shader.post.PostChainAccessor",
     "shader.post.PostPassAccessor",
     "shader.FrameEndMixin",

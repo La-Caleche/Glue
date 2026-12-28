@@ -37,7 +37,6 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import org.joml.Matrix4f;
 
-import java.time.Duration;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
@@ -110,7 +109,8 @@ public final class WorldDrawsClientTest extends RenderClientTests.Arena {
             this.brokenRuntimePipeline();
             this.glow();
             this.sceneCopies("scene-copies");
-            this.reload();
+            this.showNothing();
+            this.reloadResources();
             this.hiddenBehindTheWall("reloaded");
             this.sceneCopies("scene-copies-reloaded");
         } finally {
@@ -212,14 +212,6 @@ public final class WorldDrawsClientTest extends RenderClientTests.Arena {
         this.showOverFinishedWorld(() -> sceneCopy(0.5f));
         Pixels overTheSky = this.shot(name + "-sky");
         require(isRed(overTheSky, block * 3 / 4), "The depth copy must be empty over the sky");
-    }
-
-    private void reload() {
-        this.showNothing();
-        this.game.await("resource reload",
-                this.context.computeOnClient(Minecraft::reloadResourcePacks), Duration.ofSeconds(60));
-        this.waitUntil("the loading screen is gone", client -> client.gui.overlay() == null);
-        this.world.getConnection().waitForChunksRender();
     }
 
     /** Fails when the view has this hue of its own where a shape is looked for. */

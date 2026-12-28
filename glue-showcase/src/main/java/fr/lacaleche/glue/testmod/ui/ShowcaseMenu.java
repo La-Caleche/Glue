@@ -3,16 +3,14 @@ package fr.lacaleche.glue.testmod.ui;
 import com.mojang.renderpearl.backend.opengl.GlTexture;
 import com.mojang.renderpearl.api.textures.GpuTexture;
 import fr.lacaleche.glue.client.debug.DeveloperMenu;
-import fr.lacaleche.glue.client.shader.PostShaderHandle;
+import fr.lacaleche.glue.client.shader.effect.PostEffects;
 import fr.lacaleche.glue.client.ui.UiPage;
 import fr.lacaleche.glue.client.ui.UiPageBuilder;
 import fr.lacaleche.glue.client.ui.UiPanelScreen;
 import fr.lacaleche.glue.client.ui.UiScreen;
 import fr.lacaleche.glue.client.ui.UiTextureView;
 import fr.lacaleche.glue.math.Color;
-import fr.lacaleche.glue.testmod.Testmod;
-import fr.lacaleche.glue.testmod.registries.TestShaders;
-import fr.lacaleche.glue.testmod.render.TestPostShaderHandler;
+import fr.lacaleche.glue.testmod.render.ShowcasePostEffects;
 import fr.lacaleche.glue.testmod.scene.SceneDemos;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.navigation.ScreenRectangle;
@@ -104,31 +102,31 @@ public final class ShowcaseMenu {
 
         @Override
         public void build(UiPageBuilder builder) {
-            TestPostShaderHandler effects = TestPostShaderHandler.INSTANCE;
             builder.section(Component.literal("Switched"));
-            toggle(builder, "Blur", "A post effect that stays on until switched off.", TestShaders.BLUR);
-            toggle(builder, "Grayscale", "Another switched post effect, stacked after the blur.",
-                    TestShaders.GRAYSCALE);
+            toggle(builder, "Blur", "A post effect that stays on until switched off.", ShowcasePostEffects.BLUR);
+            toggle(builder, "Grayscale", "Another switched post effect; the two can be on together.",
+                    ShowcasePostEffects.GRAYSCALE);
 
             builder.section(Component.literal("Timed, built in code"));
-            play(builder, "Chromatic", "Splits the colours for a moment.", TestPostShaderHandler.CHROMATIC::trigger);
-            play(builder, "Shattered", "Breaks the screen, then fades.", TestPostShaderHandler.SHATTERED::trigger);
-            play(builder, "Impact", "A single impact frame.", TestPostShaderHandler.IMPACT::trigger);
+            play(builder, "Chromatic", "Splits the colours for a moment.",
+                    () -> PostEffects.play(ShowcasePostEffects.CHROMATIC));
+            play(builder, "Shattered", "Breaks the screen, then fades.",
+                    () -> PostEffects.play(ShowcasePostEffects.SHATTERED));
+            play(builder, "Impact", "A single impact frame.",
+                    () -> PostEffects.play(ShowcasePostEffects.IMPACT));
 
             builder.section(Component.literal("Timed, loaded from data"));
-            play(builder, "Chromatic", "The same split, declared in a JSON file.",
-                    () -> effects.triggerFromRegistry(Testmod.id("chromatic")));
             play(builder, "Vortex", "A departure vortex, declared in a JSON file.",
-                    () -> effects.triggerFromRegistry(Testmod.id("departure_vortex")));
+                    () -> PostEffects.play(ShowcasePostEffects.DEPARTURE_VORTEX));
             play(builder, "Pulse", "A denial pulse, declared in a JSON file.",
-                    () -> effects.triggerFromRegistry(Testmod.id("denial_pulse")));
+                    () -> PostEffects.play(ShowcasePostEffects.DENIAL_PULSE));
         }
 
-        private static void toggle(UiPageBuilder builder, String label, String description, PostShaderHandle handle) {
-            TestPostShaderHandler effects = TestPostShaderHandler.INSTANCE;
-            builder.toggle(Component.literal(label), Component.literal(description), () -> effects.isToggled(handle),
-                    value -> {
-                        if (value != effects.isToggled(handle)) effects.toggleByHandle(handle);
+        private static void toggle(UiPageBuilder builder, String label, String description, Identifier postEffect) {
+            builder.toggle(Component.literal(label), Component.literal(description),
+                    () -> PostEffects.contains(postEffect), value -> {
+                        if (value) PostEffects.add(postEffect);
+                        else PostEffects.remove(postEffect);
                     });
         }
 

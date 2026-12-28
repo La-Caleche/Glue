@@ -3,11 +3,11 @@ package fr.lacaleche.glue.testmod.ui;
 import com.mojang.renderpearl.backend.opengl.GlTexture;
 import fr.lacaleche.glue.client.debug.DeveloperMenu;
 import fr.lacaleche.glue.client.debug.FboDebugHud;
+import fr.lacaleche.glue.client.shader.effect.PostEffects;
 import fr.lacaleche.glue.client.ui.UiPage;
 import fr.lacaleche.glue.client.ui.UiPageBuilder;
 import fr.lacaleche.glue.testmod.TestmodClient;
-import fr.lacaleche.glue.testmod.registries.TestShaders;
-import fr.lacaleche.glue.testmod.render.TestPostShaderHandler;
+import fr.lacaleche.glue.testmod.render.ShowcasePostEffects;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.phys.BlockHitResult;
@@ -34,11 +34,11 @@ public final class ShowcaseDeveloperPage implements UiPage {
 
     @Override
     public void build(UiPageBuilder builder) {
-        TestPostShaderHandler effects = TestPostShaderHandler.INSTANCE;
         builder.section(Component.literal("Effects"));
         builder.toggle(Component.literal("Blur"), Component.literal("The showcase's switched post effect."),
-                () -> effects.isToggled(TestShaders.BLUR), value -> {
-                    if (value != effects.isToggled(TestShaders.BLUR)) effects.toggleByHandle(TestShaders.BLUR);
+                () -> PostEffects.contains(ShowcasePostEffects.BLUR), value -> {
+                    if (value) PostEffects.add(ShowcasePostEffects.BLUR);
+                    else PostEffects.remove(ShowcasePostEffects.BLUR);
                 });
         builder.section(Component.literal("Pointer"));
         builder.label(Component.literal("Block"), Component.literal("The block under the crosshair."),

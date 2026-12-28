@@ -71,6 +71,13 @@ public abstract class WorldClientTest implements FabricClientGameTest {
         this.game.waitUntil(description, condition, Duration.ofSeconds(60));
     }
 
+    protected void reloadResources() {
+        this.game.await("resource reload",
+                this.context.computeOnClient(Minecraft::reloadResourcePacks), Duration.ofSeconds(60));
+        this.waitUntil("the loading screen is gone", client -> client.gui.overlay() == null);
+        this.world.getConnection().waitForChunksRender();
+    }
+
     protected void screenshot(String name) {
         this.context.waitTicks(3);
         this.context.takeScreenshot(name);

@@ -3,11 +3,11 @@ package fr.lacaleche.glue.testmod.gametest.render;
 import fr.lacaleche.glue.client.events.DrawSelectionEvents;
 import fr.lacaleche.glue.client.registries.GlueClientRegistries;
 import fr.lacaleche.glue.client.render.outline.GlueOutlineRenderer;
-import fr.lacaleche.glue.client.shader.TimedPostEffect;
+import fr.lacaleche.glue.client.shader.effect.PostEffects;
+import fr.lacaleche.glue.client.shader.effect.TimedPostEffect;
 import fr.lacaleche.glue.testmod.Testmod;
 import fr.lacaleche.glue.testmod.gametest.Pixels;
-import fr.lacaleche.glue.testmod.registries.TestShaders;
-import fr.lacaleche.glue.testmod.render.TestPostShaderHandler;
+import fr.lacaleche.glue.testmod.render.ShowcasePostEffects;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
@@ -108,16 +108,14 @@ public final class WorldEffectsClientTest extends RenderClientTests.Arena {
         this.toggleHud();
         try {
             this.world.getConnection().waitForChunksRender();
-            TestPostShaderHandler effects = TestPostShaderHandler.INSTANCE;
-            this.checkToggled("grayscale", () -> effects.toggleByHandle(TestShaders.GRAYSCALE));
-            this.checkToggled("blur", () -> effects.toggleByHandle(TestShaders.BLUR));
-            this.checkTimed("chromatic", TestPostShaderHandler.CHROMATIC);
-            this.checkTimed("shattered", TestPostShaderHandler.SHATTERED);
-            this.checkTimed("impact", TestPostShaderHandler.IMPACT);
+            this.checkSwitched("grayscale", ShowcasePostEffects.GRAYSCALE);
+            this.checkSwitched("blur", ShowcasePostEffects.BLUR);
+            this.checkTimed("chromatic", ShowcasePostEffects.CHROMATIC);
+            this.checkTimed("shattered", ShowcasePostEffects.SHATTERED);
+            this.checkTimed("impact", ShowcasePostEffects.IMPACT);
             for (String name : new String[] {"chromatic", "departure_vortex", "denial_pulse"}) {
                 Identifier id = Testmod.id(name);
-                this.checkPlayed("registry-" + name,
-                        () -> effects.triggerFromRegistry(id), () -> effects.isRegistryActive(id));
+                this.checkPlayed("registry-" + name, () -> PostEffects.play(id), () -> PostEffects.isPlaying(id));
             }
         } finally {
             this.toggleHud();
@@ -125,20 +123,20 @@ public final class WorldEffectsClientTest extends RenderClientTests.Arena {
     }
 
     private void checkTimed(String name, TimedPostEffect effect) {
-        this.checkPlayed(name, effect::trigger, effect::isActive);
+        this.checkPlayed(name, () -> PostEffects.play(effect), () -> PostEffects.isPlaying(effect));
     }
 
-    private void checkToggled(String name, Runnable toggle) {
+    private void checkSwitched(String name, Identifier postEffect) {
         Pixels before = this.shot("effect-" + name + "-before");
-        this.context.runOnClient(client -> toggle.run());
+        this.context.runOnClient(client -> PostEffects.add(postEffect));
         this.requireEffect(name, before);
-        this.context.runOnClient(client -> toggle.run());
+        this.context.runOnClient(client -> PostEffects.remove(postEffect));
         this.requireBack(name, before);
     }
 
-    private void checkPlayed(String name, Runnable trigger, BooleanSupplier playing) {
+    private void checkPlayed(String name, Runnable play, BooleanSupplier playing) {
         Pixels before = this.shot("effect-" + name + "-before");
-        this.context.runOnClient(client -> trigger.run());
+        this.context.runOnClient(client -> play.run());
         this.requireEffect(name, before);
         this.waitUntil(name + " ends", client -> !playing.getAsBoolean());
         this.requireBack(name, before);

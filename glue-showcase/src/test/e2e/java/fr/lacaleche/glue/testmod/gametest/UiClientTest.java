@@ -3,6 +3,7 @@ package fr.lacaleche.glue.testmod.gametest;
 import com.mojang.blaze3d.platform.InputConstants;
 import fr.lacaleche.glue.client.debug.internal.Framebuffers;
 import fr.lacaleche.glue.client.debug.internal.RaycastPage;
+import fr.lacaleche.glue.client.shader.effect.PostEffects;
 import fr.lacaleche.glue.client.ui.UiButton;
 import fr.lacaleche.glue.client.ui.UiNumberField;
 import fr.lacaleche.glue.client.ui.UiPage;
@@ -14,8 +15,7 @@ import fr.lacaleche.glue.client.ui.UiSlider;
 import fr.lacaleche.glue.client.ui.UiToggle;
 import fr.lacaleche.glue.gametest.ClientTest;
 import fr.lacaleche.glue.gametest.ClientTestSpec;
-import fr.lacaleche.glue.testmod.registries.TestShaders;
-import fr.lacaleche.glue.testmod.render.TestPostShaderHandler;
+import fr.lacaleche.glue.testmod.render.ShowcasePostEffects;
 import fr.lacaleche.glue.testmod.ui.ShowcaseDeveloperPage;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
@@ -313,7 +313,7 @@ public final class UiClientTest implements FabricClientGameTest {
     }
 
     private static boolean blurred() {
-        return TestPostShaderHandler.INSTANCE.isToggled(TestShaders.BLUR);
+        return PostEffects.contains(ShowcasePostEffects.BLUR);
     }
 
     private static String text(String key) {

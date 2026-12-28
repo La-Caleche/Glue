@@ -8,9 +8,8 @@ layout(std140) uniform SamplerInfo {
     vec2 InSize;
 };
 
-// Strength is a normalized [0..1] envelope, so the aberration's physical size belongs here: the
-// data-driven curves a TimedEffectDefinition can name are all normalized, and a chain fed 1.0
-// straight into the UV offset would sample most of the screen away.
+// Strength is the progress of a timed effect, from 1 to 0, so the aberration's physical size belongs
+// here: 1.0 straight into the UV offset would sample most of the screen away.
 layout(std140) uniform ChromaticConfig {
     float Strength;
 };

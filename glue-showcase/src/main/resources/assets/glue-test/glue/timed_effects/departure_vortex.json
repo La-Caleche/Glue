@@ -1,0 +1,6 @@
+{
+    "post_effect": "glue-test:departure_vortex",
+    "duration": 30,
+    "curve": "linear",
+    "uniform_block": "VortexConfig"
+}

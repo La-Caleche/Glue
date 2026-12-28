@@ -1,0 +1,6 @@
+{
+    "post_effect": "glue-test:end_locked_pulse",
+    "duration": 8,
+    "reversed": true,
+    "uniform_block": "PulseConfig"
+}

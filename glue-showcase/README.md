@@ -29,9 +29,9 @@ is installed during normal play: use the showcase commands, F2, or an explicit t
 open the scene previews and play the post effects; its UI kit pages show
 every kit widget and a borrowed texture. The same demos also have client commands:
 
-- `/showcase effects blur` or `grayscale` toggles a steady post effect.
-- `/showcase effects chromatic`, `shattered`, or `impact` triggers a Java-built timed effect.
-- `/showcase effects chromatic-registry`, `vortex`, or `pulse` exercises registry-driven effects.
+- `/showcase effects blur` or `grayscale` switches a post effect on or off.
+- `/showcase effects chromatic`, `shattered`, or `impact` plays a timed effect built in Java.
+- `/showcase effects vortex` or `pulse` plays a timed effect declared in a JSON file.
 - `/showcase scene orbit`, `fps`, `gizmo` or `world-gizmo` opens a scene demo after joining a world.
 
 Press **R** by default to open the same menu while playing. Raycast debugging moved to Glue: press
@@ -51,7 +51,6 @@ world over the full 20-block ray. The showcase also adds its own page and a text
 | `DataComponentTypesRegistry` + `TransformationComponent` | `registries/TestDataComponents.java`, `items/TestComponentItem.java` |
 | `KeybindingsRegistry` | `registries/TestKeybinds.java` |
 | `CoreShaderRegistry` (`GluePipeline`) | `registries/TestShaders.java` |
-| `PostShaderRegistry` / `TimedEffectRegistry` | `registries/TestShaders.java` |
 | `GlueBlock` + data-driven outline | `blocks/demo/TestOutlineBlock.java` (+ `glue/outlines/example.json`) |
 | `GlueVoxelShape` | `blocks/demo/TestOutlineBlock.java` |
 | `BlockShapeProvider` (shapes generated from models) | `datagen/ShowcaseBlockShapes.java`, `blocks/demo/TestShapeBlock.java`, `blocks/demo/TestChairBlock.java`, `blocks/demo/TestStoveBlock.java` |
@@ -62,7 +61,7 @@ world over the full 20-block ray. The showcase also adds its own page and a text
 | `Bloom` (halo around emitted light) | `TestAdditiveSpriteBlockEntityRenderer.java` |
 | Data-driven `GluePipeline` loading | `AdditiveSpriteRenderer.java` (+ `glue/pipelines/*.json`) |
 | Cycling all registered pipelines | `render/TestShaderPipelines.java` (used by the shader block) |
-| Post-processing effects (toggle + timed) | `render/TestPostShaderHandler.java` |
+| `PostEffects`, `TimedPostEffect` and `TimedEffectRegistry` | `render/ShowcasePostEffects.java` (+ `glue/timed_effects/*.json`) |
 | `BlockSceneRenderer` and `OrbitCameraController` | `scene/BlockSceneTestScreen.java` |
 | `FpsCameraController`, mouse capture and entity previews | `scene/FpsViewportTestScreen.java` |
 | Block picking, a `Gizmo` in a preview and undo/redo | `scene/GizmoTestScreen.java`, `SceneTestController.java`, `UpdateBlockCommand.java` |
@@ -133,7 +132,8 @@ Select one or more discovered tests by short name, class name, or wildcard:
 | `viewport-edges` | A viewport away from every window edge shows the window's view up to its four corners and nothing past them: drawn by the game's loop, outside it, and under a screen's blur. |
 | `world-draws` | Shapes drawn onto the world stay behind a wall, in four modes: classic transparency, improved transparency (which Iris turns off under a pack), chunk borders shown, after a resource reload. Also a pipeline compiled from text as the level is drawn, the log of one that does not compile, the bloom's halo, and the scene's colour and depth copies. |
 | `hand-draws` | What an item submits through a pipeline from the first-person hand: the pipeline draws it, a shader pack keeps its own look, and a `RenderType` created with a binder is refused. |
-| `world-effects` | The outline of the targeted block, and each full-screen effect, which must change the image, then leave it as it was. |
+| `world-effects` | The outline of the targeted block, and each of the showcase's full-screen effects, which must change the image, then leave it as it was. |
+| `post-effects` | A full-screen effect covers the hand, the fire over the screen, a glowing entity's outline and what `POST_WORLD_RENDER` draws, but not the interface. Asked for by Glue and by the server, it is drawn once; two timed effects on one post effect show the last one played; one that fails is left out until the next reload, and logged once. Also in a viewport, and with a target kept from frame to frame. |
 | `redirected-scene` | A scene drawn into a target of the test's own: a block and a sprite land there, the game's target does not change. |
 | `film` | A half orbit and a crane up, filmed to `films/showcase.mp4` in the run directory; needs ffmpeg. |
 | `native-dialogs` | Human-assisted: cancel the open/save/folder OS dialogs. |
@@ -180,39 +180,30 @@ its stack: right-click cycles readable translation, rotation, and scale presets;
 resets to identity. Its lore and glint make the synchronized component state visible without opening
 an NBT inspector.
 
-## Post-processing: the three layers
+## Post-processing: the two layers
 
-Post effects flow through three data-driven layers. They are **not** redundant —
-each is a distinct stage. One end-to-end example (`departure_vortex`) threads all
-three:
+A full-screen effect is one of the game's post effects. Glue adds a layer above it: a timed effect, which
+shows a post effect for a number of ticks and changes its uniforms meanwhile. `departure_vortex` has both:
 
 ```
-glue/post_effects/<name>.json   TimedEffectDefinition  — duration / curve / UBO,
-                                 references a post chain by id
-        │  resolved from the POST_CHAINS registry
+glue/timed_effects/<name>.json   Glue's TimedPostEffect — duration, curve, the uniform block
+                                 that receives the progress
+        │  post_effect: the id of
         ▼
-glue/post_chains/<name>.json     PostChainDefinition → PostShaderHandle
-                                 (optional external_targets; default = main target)
-        │  handle id points at a vanilla chain of the same name
-        ▼
-post_effect/<name>.json          vanilla Minecraft PostChain — passes, uniforms, inputs
-        │  references
+post_effect/<name>.json          the game's post effect — passes, inputs, uniforms
+        │  fragment_shader: the id of
         ▼
 shaders/post/<name>.fsh          GLSL fragment shader
 ```
 
-A post chain can also be registered **in Java** with `POST.register("name")`
-instead of a `glue/post_chains/*.json` file — both produce a `PostShaderHandle`
-in the same registry. The `/showcase effects` commands expose each path:
+`PostEffects` shows both: `add` and `remove` for a post effect that stays on, `play` for a timed effect.
+The `/showcase effects` commands cover each case, all named in `render/ShowcasePostEffects.java`:
 
-- **Departure Vortex** — JSON timed effect → JSON post chain (full data-driven path).
-- **Denial Pulse** — JSON timed effect → Java-registered chain (`end_locked_pulse`).
-- **Chromatic (registry def)** — Java-defined `TimedEffectDefinition` → Java chain.
-- **Chromatic (Java)** — the same effect built directly as a `TimedPostEffect`,
-  so the two registration paths can be compared side by side.
-- **Shattered / Impact (Java)** — fully Java effects with per-frame uniform
-  writers (the escape hatch JSON can't express).
-- **Blur / Grayscale** — plain on/off toggle handles (no timing).
+- **`blur`, `grayscale`** — a post effect alone, switched on and off.
+- **`vortex`, `pulse`** — a timed effect from a file, played by its id: `departure_vortex`, and `denial_pulse`, which
+  plays the post effect `end_locked_pulse` with its curve backwards.
+- **`chromatic`** — a timed effect built in Java, that writes its progress alone, as a file does.
+- **`shattered`** — a timed effect that writes values of its own, which only Java can.
+- **`impact`** — a timed effect that writes nothing: a post effect as its JSON has it, for a few ticks.
 
-The registered handles and timed definitions are exercised directly by
-`TestPostShaderHandler`.
+The three built in Java are registered through `TimedEffectRegistry`, so they too can be played by id.

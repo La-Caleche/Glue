@@ -4,7 +4,7 @@ import fr.lacaleche.glue.testmod.registries.TestBlocksRenderer;
 import fr.lacaleche.glue.testmod.registries.TestKeybinds;
 import fr.lacaleche.glue.testmod.registries.TestShaders;
 import fr.lacaleche.glue.testmod.render.AdditiveSpriteRenderer;
-import fr.lacaleche.glue.testmod.render.TestPostShaderHandler;
+import fr.lacaleche.glue.testmod.render.ShowcasePostEffects;
 import fr.lacaleche.glue.testmod.render.block.entity.WorldEffects;
 import fr.lacaleche.glue.testmod.ui.ShowcaseDeveloperPage;
 import fr.lacaleche.glue.testmod.ui.ShowcaseGraphicsOptions;
@@ -41,7 +41,7 @@ public class TestmodClient implements ClientModInitializer {
         TestBlocksRenderer.registerBlocksRenderer();
         TestShaders.registerShaders();
 
-        TestPostShaderHandler.INSTANCE.register();
+        ShowcasePostEffects.register();
         ShowcaseCommands.register();
         ShowcaseDeveloperPage.register();
         ShowcaseGraphicsOptions.register();

@@ -1,7 +1,0 @@
-{
-    "post_chain": "glue-test:departure_vortex",
-    "ubo_name": "VortexConfig",
-    "ubo_size": 4,
-    "duration": 30,
-    "curve": "linear"
-}

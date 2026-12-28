@@ -1,7 +1,7 @@
 package fr.lacaleche.glue.registries;
 
 import fr.lacaleche.glue.client.registries.GlueClientRegistries;
-import fr.lacaleche.glue.client.shader.effect.TimedEffectDefinition;
+import fr.lacaleche.glue.client.shader.effect.TimedPostEffect;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 import net.minecraft.resources.Identifier;
@@ -19,7 +19,7 @@ public class TimedEffectRegistry extends GlueRegistry {
         super(modId, idFunction);
     }
 
-    public TimedEffectDefinition register(String name, TimedEffectDefinition definition) {
-        return GlueClientRegistries.TIMED_EFFECT_DEFINITIONS.register(this.id(name), definition);
+    public TimedPostEffect register(String name, TimedPostEffect effect) {
+        return GlueClientRegistries.TIMED_POST_EFFECTS.register(this.id(name), effect);
     }
 }

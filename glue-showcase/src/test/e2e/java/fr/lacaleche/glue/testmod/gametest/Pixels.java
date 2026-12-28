@@ -1,9 +1,11 @@
 package fr.lacaleche.glue.testmod.gametest;
 
+import java.awt.Rectangle;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import javax.imageio.ImageIO;
 
@@ -80,6 +82,17 @@ public record Pixels(BufferedImage image) {
 
     public static int blue(int color) {
         return channel(color, 0);
+    }
+
+    /** The mean colour of an area. */
+    public int mean(Rectangle area) {
+        List<Integer> colors = new ArrayList<>();
+        for (int x = area.x; x < area.x + area.width; x++) {
+            for (int y = area.y; y < area.y + area.height; y++) {
+                colors.add(this.at(x, y));
+            }
+        }
+        return mean(colors);
     }
 
     public static int mean(List<Integer> colors) {

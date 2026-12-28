@@ -1,13 +1,14 @@
 package fr.lacaleche.glue.testmod;
 
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
-import fr.lacaleche.glue.testmod.registries.TestShaders;
-import fr.lacaleche.glue.testmod.render.TestPostShaderHandler;
+import fr.lacaleche.glue.client.shader.effect.PostEffects;
+import fr.lacaleche.glue.testmod.render.ShowcasePostEffects;
 import fr.lacaleche.glue.testmod.scene.SceneDemos;
 import fr.lacaleche.glue.testmod.ui.ShowcaseMenu;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource;
 import net.minecraft.client.Minecraft;
+import net.minecraft.resources.Identifier;
 
 import static net.fabricmc.fabric.api.client.command.v2.ClientCommands.literal;
 
@@ -18,7 +19,6 @@ final class ShowcaseCommands {
     }
 
     static void register() {
-        TestPostShaderHandler effects = TestPostShaderHandler.INSTANCE;
         ClientCommandRegistrationCallback.EVENT.register((dispatcher, access) -> dispatcher.register(
                 literal("showcase")
                         .executes(context -> {
@@ -31,20 +31,25 @@ final class ShowcaseCommands {
                                 .then(scene("gizmo", SceneDemos::openGizmo))
                                 .then(scene("world-gizmo", SceneDemos::openWorldGizmo)))
                         .then(literal("effects")
-                                .then(action("blur", () -> effects.toggleByHandle(TestShaders.BLUR)))
-                                .then(action("grayscale", () -> effects.toggleByHandle(TestShaders.GRAYSCALE)))
-                                .then(action("chromatic", TestPostShaderHandler.CHROMATIC::trigger))
-                                .then(action("shattered", TestPostShaderHandler.SHATTERED::trigger))
-                                .then(action("impact", TestPostShaderHandler.IMPACT::trigger))
-                                .then(action("chromatic-registry", () -> effects.triggerFromRegistry(Testmod.id("chromatic"))))
-                                .then(action("vortex", () -> effects.triggerFromRegistry(Testmod.id("departure_vortex"))))
-                                .then(action("pulse", () -> effects.triggerFromRegistry(Testmod.id("denial_pulse")))))));
+                                .then(toggle("blur", ShowcasePostEffects.BLUR))
+                                .then(toggle("grayscale", ShowcasePostEffects.GRAYSCALE))
+                                .then(action("chromatic", () -> PostEffects.play(ShowcasePostEffects.CHROMATIC)))
+                                .then(action("shattered", () -> PostEffects.play(ShowcasePostEffects.SHATTERED)))
+                                .then(action("impact", () -> PostEffects.play(ShowcasePostEffects.IMPACT)))
+                                .then(action("vortex", () -> PostEffects.play(ShowcasePostEffects.DEPARTURE_VORTEX)))
+                                .then(action("pulse", () -> PostEffects.play(ShowcasePostEffects.DENIAL_PULSE))))));
     }
 
     private static LiteralArgumentBuilder<FabricClientCommandSource> action(String name, Runnable action) {
         return literal(name).executes(context -> {
             action.run();
             return 1;
+        });
+    }
+
+    private static LiteralArgumentBuilder<FabricClientCommandSource> toggle(String name, Identifier postEffect) {
+        return action(name, () -> {
+            if (!PostEffects.remove(postEffect)) PostEffects.add(postEffect);
         });
     }
 

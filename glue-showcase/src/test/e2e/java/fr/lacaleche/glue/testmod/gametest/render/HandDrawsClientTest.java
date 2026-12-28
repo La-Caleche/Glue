@@ -1,7 +1,6 @@
 package fr.lacaleche.glue.testmod.gametest.render;
 
 import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.blaze3d.vertex.VertexConsumer;
 import fr.lacaleche.glue.client.shader.GluePipeline;
 import fr.lacaleche.glue.testmod.gametest.Pixels;
 import fr.lacaleche.glue.testmod.gametest.ShaderPack;
@@ -9,7 +8,6 @@ import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.resources.Identifier;
-import net.minecraft.util.LightCoordsUtil;
 
 import java.util.concurrent.CompletableFuture;
 import java.util.function.BiConsumer;
@@ -23,14 +21,12 @@ import java.util.function.BiConsumer;
 public final class HandDrawsClientTest extends RenderClientTests.Arena {
 
     private static final Identifier TEXTURE = Identifier.withDefaultNamespace("textures/block/white_concrete.png");
-    private static final int RED = 0xFFFF0000;
     private static final Pixels.Hue OWN_LOOK = Pixels.Hue.RED;
     private static final Pixels.Hue SHADED = Pixels.Hue.GREEN;
 
     @Override
     protected void renderTest() {
-        this.world.getServer().runCommand("item replace entity @a hotbar." + HELD_SLOT
-                + " with minecraft:stick[minecraft:item_model=\"" + HandItem.ID + "\"]");
+        this.world.getServer().runCommand(HandItem.giveCommand(HELD_SLOT));
         this.waitUntil("item in hand", client -> !client.player.getMainHandItem().isEmpty());
         this.time(NOON);
         this.pose(0, 0, 4, 180, -60);
@@ -41,7 +37,7 @@ public final class HandDrawsClientTest extends RenderClientTests.Arena {
             require(this.countPixels("nothing", (pose, collector) -> { }, expected) == 0,
                     "Nothing may be " + expected + " yet");
             int drawn = this.countPixels("text",
-                    (pose, collector) -> submit(pose, pipeline.wrap(collector), RenderTypes.text(TEXTURE)), expected);
+                    (pose, collector) -> HandItem.redSquare(pose, pipeline.wrap(collector), RenderTypes.text(TEXTURE)), expected);
             require(drawn > 1000, "Only " + drawn + " pixels of the hand are " + expected);
             this.requireBinderRefused(pipeline);
         } finally {
@@ -56,7 +52,7 @@ public final class HandDrawsClientTest extends RenderClientTests.Arena {
         CompletableFuture<String> refusal = new CompletableFuture<>();
         this.show((pose, collector) -> {
             try {
-                submit(pose, pipeline.wrap(collector), bound);
+                HandItem.redSquare(pose, pipeline.wrap(collector), bound);
                 refusal.complete("");
             } catch (IllegalArgumentException refused) {
                 refusal.complete(refused.getMessage());
@@ -81,23 +77,5 @@ public final class HandDrawsClientTest extends RenderClientTests.Arena {
 
     private void show(BiConsumer<PoseStack, SubmitNodeCollector> look) {
         this.context.runOnClient(client -> HandItem.look = look);
-    }
-
-    /** A red square across the unit cube, seen from both sides. */
-    private static void submit(PoseStack poseStack, SubmitNodeCollector collector, RenderType type) {
-        collector.submitCustomGeometry(poseStack, type, (pose, out) -> {
-            corner(out, pose, 0, 0);
-            corner(out, pose, 1, 0);
-            corner(out, pose, 1, 1);
-            corner(out, pose, 0, 1);
-            corner(out, pose, 0, 1);
-            corner(out, pose, 1, 1);
-            corner(out, pose, 1, 0);
-            corner(out, pose, 0, 0);
-        });
-    }
-
-    private static void corner(VertexConsumer out, PoseStack.Pose pose, float x, float y) {
-        out.addVertex(pose, x, y, 0.5f).setColor(RED).setUv(x, y).setLight(LightCoordsUtil.FULL_BRIGHT);
     }
 }
