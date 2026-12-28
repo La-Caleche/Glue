@@ -136,6 +136,7 @@ Select one or more discovered tests by short name, class name, or wildcard:
 | `world-effects` | The outline of the targeted block, and each of the showcase's full-screen effects, which must change the image, then leave it as it was. |
 | `post-effects` | A full-screen effect covers the hand, the fire over the screen, a glowing entity's outline and what `POST_WORLD_RENDER` draws, but not the interface. Asked for by Glue and by the server, it is drawn once; two timed effects on one post effect show the last one played; one that fails is left out until the next reload, and logged once. Also in a viewport, and with a target kept from frame to frame. |
 | `redirected-scene` | A scene drawn into a target of the test's own: a block and a sprite land there, the game's target does not change. |
+| `iris-switch` | `IrisTest` turns the shaders on and off and puts them back as found, with and without a pack that loads; Iris profile, with a pack. |
 | `film` | A half orbit and a crane up, filmed to `films/showcase.mp4` in the run directory; needs ffmpeg. |
 | `native-dialogs` | Human-assisted: cancel the open/save/folder OS dialogs. |
 
@@ -152,7 +153,7 @@ selected tests sequentially and stops on the first failure. `WorldClientTest` ca
 and closes the world; rendering scenarios clean up viewport state in `finally` blocks.
 See the [helper guide](../glue-gametest/README.md) for API, registration and assertion semantics.
 
-`auto` (the default) selects every scenario in the table but the last two. The film and native-dialog tests use
+`auto` (the default) selects every scenario in the table but the last three, which use
 `@ClientTestSpec(explicitOnly = true)` and require explicit selection.
 `all` or `*` includes them as well. An unknown or ambiguous selector fails before the game launches;
 use the full binary class name from `listClientTests` to disambiguate a short name.

@@ -23,6 +23,11 @@ final class IrisHooks {
         return loaded() && IrisApi.getInstance().isShaderPackInUse();
     }
 
+    /** The switch a player turns the shaders on and off with. It can be on while no pack is in use, when none loads. */
+    static boolean shadersEnabled() {
+        return IrisApi.getInstance().getConfig().areShadersEnabled();
+    }
+
     /** Applies immediately: Iris rebuilds its pipeline on the spot (can take seconds). */
     static void setShadersEnabled(boolean enabled) {
         IrisApi.getInstance().getConfig().setShadersEnabledAndApply(enabled);

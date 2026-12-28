@@ -83,9 +83,10 @@ try (IrisTest iris = new IrisTest(context)) {
 }
 ```
 
-Iris remains optional until `IrisTest` is used. A changed state waits for ten world frames; enabling
-requires a valid selected shaderpack. Close this scope before closing the world so the initial
-shader state can be restored and rendered.
+Iris remains optional until `IrisTest` is used. It turns Iris's own switch, the one a player uses:
+the shaders can be turned off even when no shaderpack loads, while turning them on then fails. A
+changed state waits for ten world frames. Close this scope before closing the world so the switch
+can be put back as it was and a frame rendered.
 
 ## Film camera moves
 
