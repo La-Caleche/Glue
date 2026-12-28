@@ -124,7 +124,7 @@ Select one or more discovered tests by short name, class name, or wildcard:
 |---|---|
 | `inventory` | Real inventory input, client/server synchronization, resize and stale handles. |
 | `ui` | The developer menu on the title screen and in a world, its pages and widgets driven through real input, and a panel screen beside the running world. |
-| `graphics-options` | The showcase's options page: opened by its button in the video settings, then closed back to them. With Sodium installed, the video settings must be Sodium's. |
+| `graphics-options` | The showcase's options page: opened by its button in the video settings, then closed back to them. Its preset sets the other rows in place, by mouse, with Shift and by keyboard; each row is then set by hand, and keeps its value once the page is opened again. With Sodium installed, the video settings must be Sodium's. |
 | `scenes` | Orbit/FPS/gizmo previews opened as `/showcase scene` opens them, their controls, undo/redo and target disposal, and a gizmo dragged in a preview and in the world. |
 | `shapes` | Every state of `test_shape` gets its generated outline and collision, on the server and the client; the Occamod chair's sixteen turns and the stove's separate collision follow their models. |
 | `demo-blocks` | The demo blocks drawn through Glue's pipelines: the shader block's sword has the look of each one, the hologram turns the shards blue, the additive sprites show and not only their halo. |

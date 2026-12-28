@@ -61,7 +61,7 @@ public final class ShowcaseGraphicsOptions {
     }
 
     private enum Preset {
-        LOW(new Settings(128, false, Shape.DOT)),
+        LOW(new Settings(100, false, Shape.DOT)),
         MEDIUM(new Settings(512, true, Shape.DOT)),
         HIGH(new Settings(1024, true, Shape.STAR));
 

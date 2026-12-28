@@ -20,11 +20,13 @@ import java.util.ArrayList;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
+import java.util.function.Function;
 
 /**
  * A {@link GraphicsOptionsPage} as a page of Minecraft's options, reached from the video settings: each section
  * under its yellow bold title, half rows two to a line, a level row as a button. Each change applies at once; a
- * level press lays the page out again where it was scrolled, so the rows it set show their values.
+ * level press changes the values the other rows show, and leaves the rows themselves in place.
  */
 @Environment(EnvType.CLIENT)
 public final class GraphicsOptionsScreen<S> extends OptionsSubScreen {
@@ -35,6 +37,10 @@ public final class GraphicsOptionsScreen<S> extends OptionsSubScreen {
     private final GraphicsOptionsPage<S> page;
     /** The level rows' buttons, whose label follows every other change. */
     private final Map<OptionRow.Level<S>, Button> levels = new IdentityHashMap<>();
+    /** For each value row, what makes it show its value in some settings. */
+    private final List<Consumer<S>> valueRows = new ArrayList<>();
+    /** Whether the value rows are being shown settings already in force, which they must not apply again. */
+    private boolean showing;
 
     private GraphicsOptionsScreen(Screen lastScreen, Options options, GraphicsOptionsPage<S> page) {
         super(lastScreen, options, Component.translatable(page.key("title")));
@@ -56,7 +62,6 @@ public final class GraphicsOptionsScreen<S> extends OptionsSubScreen {
 
     @Override
     protected void addOptions() {
-        this.levels.clear();
         S saved = page.saved();
         for (GraphicsOptionsPage.Section<S> section : page.sections()) {
             section.title().ifPresent(this::header);
@@ -94,9 +99,7 @@ public final class GraphicsOptionsScreen<S> extends OptionsSubScreen {
     private void level(OptionRow.Level<S> level, S saved) {
         Button button = Button.builder(levelMessage(level, saved), pressed -> {
                     page.apply(level.cycle().apply(page.saved(), this.minecraft.hasShiftDown()));
-                    double scroll = this.list.scrollAmount();
-                    this.rebuildWidgets();
-                    this.list.setScrollAmount(scroll);
+                    this.showSaved();
                 })
                 .size(ROW_WIDTH, ROW_HEIGHT)
                 .tooltip(Tooltip.create(Component.translatable(level.key() + ".tooltip")))
@@ -109,18 +112,42 @@ public final class GraphicsOptionsScreen<S> extends OptionsSubScreen {
         return CommonComponents.optionNameValue(Component.translatable(level.key()), level.label().apply(settings));
     }
 
-    /** Puts {@code settings} in force and shows on each level button the level they are at. */
-    private void apply(S settings) {
-        page.apply(settings);
+    /** Shows the settings in force on every row. */
+    private void showSaved() {
         S saved = page.saved();
+        this.showing = true;
+        this.valueRows.forEach(row -> row.accept(saved));
+        this.showing = false;
+        this.showLevels(saved);
+    }
+
+    private void showLevels(S saved) {
         this.levels.forEach((level, button) -> button.setMessage(levelMessage(level, saved)));
+    }
+
+    /** Puts {@code settings} in force, as a value row was changed, and shows the level they are at. */
+    private void apply(S settings) {
+        if (this.showing) return;
+
+        page.apply(settings);
+        this.showLevels(page.saved());
+    }
+
+    /** An option that follows the levels: it shows {@code value} of the settings they set. */
+    private <T> OptionInstance<T> following(Function<S, T> value, OptionInstance<T> option) {
+        this.valueRows.add(settings -> {
+            option.set(value.apply(settings));
+            this.resetOption(option);
+        });
+        return option;
     }
 
     private OptionInstance<?> option(OptionRow<S> row, S saved) {
         return switch (row) {
             case OptionRow.Slider<S> slider -> slider(slider, saved);
-            case OptionRow.Toggle<S> toggle -> OptionInstance.createBoolean(toggle.key(), tooltip(toggle.key()),
-                    toggle.get().apply(saved), on -> apply(toggle.with().apply(page.saved(), on)));
+            case OptionRow.Toggle<S> toggle -> following(toggle.get(), OptionInstance.createBoolean(toggle.key(),
+                    tooltip(toggle.key()), toggle.get().apply(saved),
+                    on -> apply(toggle.with().apply(page.saved(), on))));
             case OptionRow.Choice<S, ?> choice -> choice(choice, saved);
             case OptionRow.Level<S> level -> throw new IllegalArgumentException(level.key() + " is a button");
         };
@@ -128,22 +155,22 @@ public final class GraphicsOptionsScreen<S> extends OptionsSubScreen {
 
     /** A slider moving by {@code step} from {@code min}: its positions count steps, so any min fits. */
     private OptionInstance<Integer> slider(OptionRow.Slider<S> slider, S saved) {
-        return new OptionInstance<>(slider.key(), tooltip(slider.key()),
-                (caption, position) -> Options.genericValueLabel(caption,
-                        slider.label().apply(slider.valueAt(position))),
+        Function<S, Integer> position = settings -> slider.positionOf(slider.get().apply(settings));
+        return following(position, new OptionInstance<>(slider.key(), tooltip(slider.key()),
+                (caption, at) -> Options.genericValueLabel(caption, slider.label().apply(slider.valueAt(at))),
                 new OptionInstance.IntRange(0, slider.positions()),
-                slider.positionOf(slider.get().apply(saved)),
-                position -> apply(slider.with().apply(page.saved(), slider.valueAt(position))));
+                position.apply(saved),
+                at -> apply(slider.with().apply(page.saved(), slider.valueAt(at)))));
     }
 
     /** A choice row shows its constant's label alone, with no caption, as Lumos's shadow quality always has. */
     private <E extends Enum<E>> OptionInstance<E> choice(OptionRow.Choice<S, E> choice, S saved) {
         E[] values = choice.type().getEnumConstants();
-        return new OptionInstance<>(choice.key(), tooltip(choice.key()),
+        return following(choice.get(), new OptionInstance<>(choice.key(), tooltip(choice.key()),
                 (caption, value) -> choice.label().apply(value),
                 new OptionInstance.Enum<>(List.of(values), Codec.INT.xmap(ordinal -> values[ordinal], Enum::ordinal)),
                 choice.get().apply(saved),
-                value -> apply(choice.with().apply(page.saved(), value)));
+                value -> apply(choice.with().apply(page.saved(), value))));
     }
 
     private static <T> OptionInstance.TooltipSupplier<T> tooltip(String key) {
