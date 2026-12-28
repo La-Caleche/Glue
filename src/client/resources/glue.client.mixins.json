@@ -2,6 +2,7 @@
   "package": "fr.lacaleche.glue.client.mixin",
   "required": true,
   "compatibilityLevel": "JAVA_25",
+  "plugin": "fr.lacaleche.glue.client.mixin.GlueClientMixinPlugin",
   "injectors": {
     "defaultRequire": 1
   },
@@ -28,6 +29,8 @@
     "viewport.MinecraftViewportMixin",
     "viewport.MouseHandlerViewportMixin",
     "viewport.SubtitleOverlayViewportMixin",
+    "viewport.axiom.AxiomContextMenuViewportMixin",
+    "viewport.axiom.AxiomHotbarMenuViewportMixin",
     "options.VideoSettingsScreenMixin"
   ]
 }
