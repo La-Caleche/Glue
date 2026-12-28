@@ -48,6 +48,7 @@ public abstract class WorldClientTest implements FabricClientGameTest {
             context.runOnClient(client -> {
                 client.options.guiScale().set(2);
                 client.resizeGui();
+                ShaderPack.requireActive();
             });
             try {
                 this.test();

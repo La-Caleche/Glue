@@ -69,6 +69,7 @@ public final class UiClientTest implements FabricClientGameTest {
         this.titleScreen();
         try (TestSingleplayerContext world = context.worldBuilder().create()) {
             world.getConnection().waitForChunksRender();
+            context.runOnClient(client -> ShaderPack.requireActive());
             this.inWorld();
             this.panel();
         } finally {

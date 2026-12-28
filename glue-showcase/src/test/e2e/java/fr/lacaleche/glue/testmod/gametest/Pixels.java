@@ -4,6 +4,7 @@ import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Path;
+import java.util.List;
 import javax.imageio.ImageIO;
 
 /** What a saved screenshot shows. Pixels count from its top left corner, colours are {@code 0xRRGGBB}. */
@@ -14,9 +15,9 @@ public record Pixels(BufferedImage image) {
     /** Under this much light, out of 255, a colour is too dark to have a hue. */
     private static final int DARK = 24;
 
-    /** The channel that outshines the two others, or none: white, grey, black and mixes such as yellow. */
+    /** The channel that outshines the two others, yellow for red and green together, none for white, grey and black. */
     public enum Hue {
-        RED, GREEN, BLUE, NONE
+        RED, GREEN, BLUE, YELLOW, NONE
     }
 
     public static Pixels read(Path png) {
@@ -42,15 +43,16 @@ public record Pixels(BufferedImage image) {
     }
 
     public static Hue hue(int color) {
-        int red = channel(color, 16);
-        int green = channel(color, 8);
-        int blue = channel(color, 0);
+        int red = red(color);
+        int green = green(color);
+        int blue = blue(color);
         int most = Math.max(red, Math.max(green, blue));
         if (most < DARK) return Hue.NONE;
 
         if (red >= LEAD * Math.max(green, blue)) return Hue.RED;
         if (green >= LEAD * Math.max(red, blue)) return Hue.GREEN;
         if (blue >= LEAD * Math.max(red, green)) return Hue.BLUE;
+        if (Math.min(red, green) >= LEAD * blue) return Hue.YELLOW;
         return Hue.NONE;
     }
 
@@ -61,6 +63,32 @@ public record Pixels(BufferedImage image) {
             distance = Math.max(distance, Math.abs(channel(first, shift) - channel(second, shift)));
         }
         return distance;
+    }
+
+    /** The brightest of its channels, 0 to 255. */
+    public static int light(int color) {
+        return distance(color, 0);
+    }
+
+    public static int red(int color) {
+        return channel(color, 16);
+    }
+
+    public static int green(int color) {
+        return channel(color, 8);
+    }
+
+    public static int blue(int color) {
+        return channel(color, 0);
+    }
+
+    public static int mean(List<Integer> colors) {
+        int mean = 0;
+        for (int shift = 0; shift <= 16; shift += 8) {
+            int from = shift;
+            mean |= (int) colors.stream().mapToInt(color -> channel(color, from)).average().orElseThrow() << shift;
+        }
+        return mean;
     }
 
     public static String hex(int color) {

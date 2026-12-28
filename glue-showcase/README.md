@@ -128,10 +128,11 @@ Select one or more discovered tests by short name, class name, or wildcard:
 | `graphics-options` | The showcase's options page: opened by its button in the video settings, then closed back to them. With Sodium installed, the video settings must be Sodium's. |
 | `scenes` | Orbit/FPS/gizmo previews opened as `/showcase scene` opens them, their controls, undo/redo and target disposal, and a gizmo dragged in a preview and in the world. |
 | `shapes` | Every state of `test_shape` gets its generated outline and collision, on the server and the client; the Occamod chair's sixteen turns and the stove's separate collision follow their models. |
-| `demo-blocks` | The demo blocks drawn through Glue's pipelines, once per pipeline of the shader block. |
+| `demo-blocks` | The demo blocks drawn through Glue's pipelines: the shader block's sword has the look of each one, the hologram turns the shards blue, the additive sprites show and not only their halo. |
 | `viewport-sky` | Full-window and inset sky views, day/night and Nether; Iris optional. |
 | `viewport-edges` | A viewport away from every window edge shows the window's view up to its four corners and nothing past them: drawn by the game's loop, outside it, and under a screen's blur. |
-| `world-draws` | What Glue draws onto the world stays behind a wall, with classic and improved transparency, chunk borders shown and after a resource reload; the bloom's halo; the scene's colour and depth copies. |
+| `world-draws` | Shapes drawn onto the world stay behind a wall, in four modes: classic transparency, improved transparency (which Iris turns off under a pack), chunk borders shown, after a resource reload. Also a pipeline compiled from text as the level is drawn, the log of one that does not compile, the bloom's halo, and the scene's colour and depth copies. |
+| `hand-draws` | What an item submits through a pipeline from the first-person hand: the pipeline draws it, a shader pack keeps its own look, and a `RenderType` created with a binder is refused. |
 | `world-effects` | The outline of the targeted block, and each full-screen effect, which must change the image, then leave it as it was. |
 | `redirected-scene` | A scene drawn into a target of the test's own: a block and a sprite land there, the game's target does not change. |
 | `film` | A half orbit and a crane up, filmed to `films/showcase.mp4` in the run directory; needs ffmpeg. |

@@ -11,11 +11,14 @@ import com.mojang.renderpearl.api.textures.GpuTextureView;
 import fr.lacaleche.glue.client.events.RenderEvents;
 import fr.lacaleche.glue.client.render.BillboardSprite;
 import fr.lacaleche.glue.client.shader.GluePipeline;
+import fr.lacaleche.glue.client.shader.PendingRuntimePipeline;
+import fr.lacaleche.glue.client.shader.RuntimePipelineResult;
 import fr.lacaleche.glue.client.shader.ShadedBufferSource;
 import fr.lacaleche.glue.client.shader.ShaderContext;
 import fr.lacaleche.glue.client.shader.bloom.Bloom;
 import fr.lacaleche.glue.testmod.Testmod;
 import fr.lacaleche.glue.testmod.gametest.Pixels;
+import fr.lacaleche.glue.testmod.gametest.ShaderPack;
 import fr.lacaleche.glue.testmod.registries.TestShaders;
 import fr.lacaleche.glue.testmod.render.AdditiveSpriteRenderer;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderContext;
@@ -36,6 +39,7 @@ import org.joml.Matrix4f;
 
 import java.time.Duration;
 import java.util.Objects;
+import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
 import java.util.stream.IntStream;
 
@@ -66,6 +70,8 @@ public final class WorldDrawsClientTest extends RenderClientTests.Arena {
     /** Where a centred shape is looked at, in pixels from the middle column, where the wall ends. */
     private static final int ON_THE_WALL = -20;
     private static final int IN_THE_OPEN = 20;
+    /** A name no shader declares, which one using it does not compile with. */
+    private static final String UNDECLARED = "undeclared";
 
     /** Run by every frame until replaced: one over the finished world, the other as the level collects its draws. */
     private static Runnable overFinishedWorld = () -> { };
@@ -91,13 +97,17 @@ public final class WorldDrawsClientTest extends RenderClientTests.Arena {
         this.toggleHud();
         try {
             this.hiddenBehindTheWall("classic");
-            this.improvedTransparency(true);
-            this.hiddenBehindTheWall("improved");
-            this.improvedTransparency(false);
-            this.chunkBorders(DebugScreenEntryStatus.ALWAYS_ON);
-            this.requireChunkBorders();
+            // Iris turns improved transparency off by itself when it draws with a pack.
+            if (!ShaderPack.wanted()) {
+                this.improvedTransparency(true);
+                this.hiddenBehindTheWall("improved");
+                this.improvedTransparency(false);
+            }
+            this.showChunkBorders();
             this.hiddenBehindTheWall("chunk-borders");
             this.chunkBorders(DebugScreenEntryStatus.NEVER);
+            this.runtimePipeline();
+            this.brokenRuntimePipeline();
             this.glow();
             this.sceneCopies("scene-copies");
             this.reload();
@@ -114,21 +124,53 @@ public final class WorldDrawsClientTest extends RenderClientTests.Arena {
     /** A red shape behind the wall, by each way there is to draw it. */
     private void hiddenBehindTheWall(String mode) {
         this.time(MIDNIGHT);
-        this.showNothing();
-        Pixels nothing = this.shot(mode + "-nothing");
-        require(!isRed(nothing, IN_THE_OPEN), mode + ": the view must have no red of its own beside the wall");
+        this.requireNone(mode + "-nothing", Pixels.Hue.RED);
 
         this.showOverFinishedWorld(() -> square(AdditiveSpriteRenderer.getPipeline(), BEHIND_THE_WALL));
-        this.requireHalfHidden(mode + "-onto-the-world");
+        this.requireHalfHidden(mode + "-onto-the-world", Pixels.Hue.RED);
         this.showOverFinishedWorld(WorldDrawsClientTest::triangle);
-        this.requireHalfHidden(mode + "-triangles");
+        this.requireHalfHidden(mode + "-triangles", Pixels.Hue.RED);
         this.showInLevel(context -> submit(context, TestShaders.HOLOGRAM, TestShaders.HOLOGRAM.renderType(TEXTURE)));
-        int shaded = this.requireHalfHidden(mode + "-submitted");
+        int shaded = this.requireHalfHidden(mode + "-submitted", Pixels.Hue.RED);
         // The text type's vertices lack what the hologram reads, so the game draws them unshaded.
         this.showInLevel(context -> submit(context, TestShaders.HOLOGRAM, RenderTypes.text(TEXTURE)));
-        int unshaded = this.requireHalfHidden(mode + "-submitted-text");
+        int unshaded = this.requireHalfHidden(mode + "-submitted-text", Pixels.Hue.RED);
         require(Pixels.distance(shaded, unshaded) > 40, mode + ": the hologram must not shade the text type, "
                 + Pixels.hex(shaded) + " and " + Pixels.hex(unshaded));
+    }
+
+    /** A pipeline compiled from text as the level is drawn, for a shape of ours then for the game's text type. */
+    private void runtimePipeline() {
+        this.requireNone("runtime-nothing", Pixels.Hue.GREEN);
+        CompletableFuture<GluePipeline> made = new CompletableFuture<>();
+        this.showOverFinishedWorld(() -> {
+            if (!made.isDone()) made.complete(PlainShader.greenBlock("runtime"));
+            square(made.join(), BEHIND_THE_WALL);
+        });
+        this.requireHalfHidden("runtime-onto-the-world", Pixels.Hue.GREEN);
+        this.showInLevel(context -> submit(context, made.join(), RenderTypes.text(TEXTURE)));
+        this.requireHalfHidden("runtime-submitted-text", Pixels.Hue.GREEN);
+        this.showNothing();
+        this.context.runOnClient(client -> made.join().release());
+    }
+
+    /** One compile finishes per frame. One that fails says why, and does not hold up the next. */
+    private void brokenRuntimePipeline() {
+        PendingRuntimePipeline broken = this.startCompiling(UNDECLARED);
+        PendingRuntimePipeline whole = this.startCompiling(PlainShader.GREEN);
+        this.context.waitTicks(20);
+        this.context.runOnClient(client -> {
+            require(broken.poll() instanceof RuntimePipelineResult.Failed failed && failed.log().contains(UNDECLARED),
+                    "The log must name what is wrong: " + broken.poll());
+            RuntimePipelineResult result = whole.poll();
+            require(result != null, "A compile that failed must not take the turn of the next one");
+            PlainShader.compiled(result).release();
+        });
+    }
+
+    private PendingRuntimePipeline startCompiling(String colorExpression) {
+        return this.context.computeOnClient(client ->
+                PlainShader.builder("runtime").buildRuntimeAsync(PlainShader.sources(colorExpression)));
     }
 
     /** What is captured lights the image past its own edges, over the wall and over the sky. */
@@ -180,13 +222,20 @@ public final class WorldDrawsClientTest extends RenderClientTests.Arena {
         this.world.getConnection().waitForChunksRender();
     }
 
-    /** The colour of the seen half. */
-    private int requireHalfHidden(String name) {
+    /** Fails when the view has this hue of its own where a shape is looked for. */
+    private void requireNone(String name, Pixels.Hue hue) {
+        this.showNothing();
+        int seen = colorAt(this.shot(name), IN_THE_OPEN);
+        require(Pixels.hue(seen) != hue, name + ": already " + hue + " beside the wall, " + Pixels.hex(seen));
+    }
+
+    /** Fails unless the shape shows beside the wall and not over it. Returns the colour that shows. */
+    private int requireHalfHidden(String name, Pixels.Hue hue) {
         Pixels shot = this.shot(name);
         int seen = colorAt(shot, IN_THE_OPEN);
-        require(isRed(shot, IN_THE_OPEN), name + ": not drawn beside the wall, " + Pixels.hex(seen));
-        require(!isRed(shot, ON_THE_WALL),
-                name + ": drawn over the wall that hides it, " + Pixels.hex(colorAt(shot, ON_THE_WALL)));
+        int wall = colorAt(shot, ON_THE_WALL);
+        require(Pixels.hue(seen) == hue, name + ": not drawn beside the wall, " + Pixels.hex(seen));
+        require(Pixels.hue(wall) != hue, name + ": drawn over the wall that hides it, " + Pixels.hex(wall));
         return seen;
     }
 
@@ -223,13 +272,20 @@ public final class WorldDrawsClientTest extends RenderClientTests.Arena {
         this.context.runOnClient(client -> client.debugEntries.setStatus(DebugScreenEntries.CHUNK_BORDERS, status));
     }
 
-    /** The borders draw yellow lines across the sky, beside the wall. */
-    private void requireChunkBorders() {
+    /** Turns them on and fails unless their yellow lines cross the sky beside the wall. */
+    private void showChunkBorders() {
         this.showNothing();
-        Pixels shot = this.shot("chunk-borders");
-        int x = shot.width() / 2 + IN_THE_OPEN;
-        require(IntStream.range(0, shot.height()).anyMatch(y -> Pixels.distance(shot.at(x, y), 0xFFFF00) < 8),
+        Pixels without = this.shot("chunk-borders-off");
+        this.chunkBorders(DebugScreenEntryStatus.ALWAYS_ON);
+        Pixels with = this.shot("chunk-borders");
+        int x = with.width() / 2 + IN_THE_OPEN;
+        require(IntStream.range(0, with.height()).anyMatch(y -> isBorder(with.at(x, y)) && !isBorder(without.at(x, y))),
                 "The chunk borders must be drawn");
+    }
+
+    /** The lines are pure yellow, of which a pack keeps only the hue. */
+    private static boolean isBorder(int color) {
+        return ShaderPack.wanted() ? Pixels.hue(color) == Pixels.Hue.YELLOW : Pixels.distance(color, 0xFFFF00) < 8;
     }
 
     private static void square(GluePipeline pipeline, float distance) {

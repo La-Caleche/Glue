@@ -5,6 +5,9 @@
     "name": "Glue Client Tests",
     "environment": "client",
     "entrypoints": {
+        "client": [
+            "fr.lacaleche.glue.testmod.gametest.render.HandItem"
+        ],
         "fabric-client-gametest": []
     },
     "depends": {

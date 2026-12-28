@@ -27,6 +27,7 @@ public final class InventoryClientTest implements FabricClientGameTest {
                 player.inventoryMenu.broadcastChanges();
             });
             world.getConnection().waitForChunksRender();
+            context.runOnClient(client -> ShaderPack.requireActive());
             game.expect("survival mode synchronized", client -> {
                 if (client.player == null || client.player.hasInfiniteMaterials()) {
                     throw new AssertionError("The client has not entered survival mode");
