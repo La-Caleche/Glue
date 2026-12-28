@@ -13,7 +13,7 @@ import java.util.function.IntFunction;
 import java.util.function.Supplier;
 
 /**
- * A mod's graphics settings, shown as a screen opened from the game's video settings. Register it with
+ * A mod's graphics settings, shown as a screen opened from the video settings. Register it with
  * {@link GraphicsOptions#register}.
  *
  * <p>The settings are one immutable value {@code S} with value equality, a record most often. {@code saved}
@@ -21,7 +21,7 @@ import java.util.function.Supplier;
  * row reads its value from {@code S} and writes it into a copy.
  *
  * <p>The page's texts are the translations of keys under its prefix {@code p}: {@code p.title}, the screen's
- * title; {@code p.button} and {@code p.button.tooltip}, the button in the video settings.
+ * title; {@code p.button} and {@code p.button.tooltip}, the button in the video settings. Sodium does not show the tooltip.
  *
  * @param <S> the settings value, immutable
  */

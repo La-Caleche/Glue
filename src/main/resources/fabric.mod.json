@@ -33,6 +33,9 @@
         ],
         "client": [
             "fr.lacaleche.glue.client.GlueClient"
+        ],
+        "sodium:config_api_user": [
+            "fr.lacaleche.glue.client.options.internal.SodiumOptionsEntryPoint"
         ]
     }
 }

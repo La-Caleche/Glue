@@ -43,12 +43,15 @@ public final class GraphicsOptionsScreen<S> extends OptionsSubScreen {
 
     /** The video settings' button that opens {@code page} over {@code videoSettings}. */
     public static <S> Button openButton(OptionsSubScreen videoSettings, GraphicsOptionsPage<S> page) {
-        return Button.builder(Component.translatable(page.key("button")), button -> {
-                    Minecraft minecraft = Minecraft.getInstance();
-                    minecraft.gui.setScreen(new GraphicsOptionsScreen<>(videoSettings, minecraft.options, page));
-                })
+        return Button.builder(Component.translatable(page.key("button")), button -> open(videoSettings, page))
                 .tooltip(Tooltip.create(Component.translatable(page.key("button.tooltip"))))
                 .build();
+    }
+
+    /** Shows {@code page} over {@code videoSettings}, the game's or Sodium's, which closing it shows again. */
+    public static <S> void open(Screen videoSettings, GraphicsOptionsPage<S> page) {
+        Minecraft minecraft = Minecraft.getInstance();
+        minecraft.gui.setScreen(new GraphicsOptionsScreen<>(videoSettings, minecraft.options, page));
     }
 
     @Override
