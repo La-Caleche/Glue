@@ -12,16 +12,27 @@ import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.function.Function;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
- * Gives the game's compiler the text of one {@link ShaderSources}, which says where an {@code #include} is looked
- * for. An included text counts once per stage, however often it is included. Used from the compiler's threads;
- * {@link #close} frees the native copies once the compiler is done with them.
+ * Gives the game's compiler the text of one {@link ShaderSources} and of what it includes. An included text counts
+ * once per stage, however often it is included. Used from the compiler's threads; {@link #close} frees the native
+ * copies once the compiler is done with them.
+ *
+ * <p>The compiler asks for an include from native code, where Java that reads a file or loads a class can crash the
+ * game. So a stage's includes are all read as its text is given, before the compiler starts.</p>
  */
 @Environment(EnvType.CLIENT)
 public final class RuntimeShaderSource implements ShaderSource {
 
     private static final String INCLUDE_DIRECTORY = "shaders/include/";
+    /** GLSL joins a line that ends with a backslash to the next one before it reads either. */
+    private static final Pattern LINE_CUT = Pattern.compile("\\\\\\r?\\n");
+    /** What GLSL takes for a space, a comment included. */
+    private static final String GAP = "(?:[ \\t]++|/\\*(?s:.*?)\\*/)*+";
+    /** Finds an include in a comment too: reading one too many costs nothing, missing one breaks the shader. */
+    private static final Pattern INCLUDE = Pattern.compile("#" + GAP + "include" + GAP + "[<\"]([^<>\"\\n]+)[>\"]");
 
     private final ShaderSources sources;
     private final Function<Identifier, String> resources;
@@ -34,20 +45,31 @@ public final class RuntimeShaderSource implements ShaderSource {
     }
 
     @Override
-    public String getShader(Identifier id, ShaderType type) {
-        return type == ShaderType.VERTEX ? sources.vertex() : sources.fragment();
+    public synchronized String getShader(Identifier id, ShaderType type) {
+        String text = type == ShaderType.VERTEX ? sources.vertex() : sources.fragment();
+        readIncludes(text);
+        return text;
     }
 
+    /** Called from native code: a lookup, and nothing more. */
     @Override
     public synchronized @Nullable CachedIncludeSource getInclude(Identifier id) {
-        CachedIncludeSource include = includes.get(id);
-        if (include != null) return include;
+        return includes.get(id);
+    }
 
-        String text = includeText(id);
-        if (text == null) return null;
-        include = CachedIncludeSource.create(id, text);
-        includes.put(id, include);
-        return include;
+    /** Reads what {@code text} includes and what that includes in turn. The compiler reports what is not found. */
+    private void readIncludes(String text) {
+        Matcher include = INCLUDE.matcher(LINE_CUT.matcher(text).replaceAll(""));
+        while (include.find()) {
+            Identifier id = Identifier.tryParse(include.group(1));
+            if (id == null || includes.containsKey(id)) continue;
+
+            String included = includeText(id);
+            if (included == null) continue;
+
+            includes.put(id, CachedIncludeSource.create(id, included));
+            readIncludes(included);
+        }
     }
 
     @Override

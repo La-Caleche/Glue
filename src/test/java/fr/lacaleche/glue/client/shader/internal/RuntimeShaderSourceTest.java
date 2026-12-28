@@ -4,6 +4,7 @@ import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.renderpearl.api.pipeline.ColorTargetState;
 import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
 import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+import com.mojang.renderpearl.api.pipeline.ShaderType;
 import fr.lacaleche.glue.client.shader.HeadlessShaderCompiler;
 import fr.lacaleche.glue.client.shader.ShaderSources;
 import net.minecraft.resources.Identifier;
@@ -16,10 +17,11 @@ import java.util.function.Function;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** Compiled by the game's own frontend, so that what counts as an include is what the game says it is. */
+/** Compiled by the game's own frontend: an include it accepts and the source does not find fails here. */
 class RuntimeShaderSourceTest {
 
     private static final Function<Identifier, String> NO_RESOURCES = location -> null;
@@ -55,6 +57,54 @@ class RuntimeShaderSourceTest {
                 "glue:inner", "float inner() { return 1.0; }\n");
 
         assertTrue(compiles("#include <glue:outer>\n#include <glue:inner>\n", "outer() + inner()", includes, NO_RESOURCES));
+    }
+
+    @Test
+    void anIncludeLineMayHaveSpacesQuotesAndComments() {
+        Map<String, String> includes = Map.of(
+                "glue:spaced", "float spaced() { return 1.0; }\n",
+                "glue:quoted", "float quoted() { return 1.0; }\n",
+                "glue:after", "float after() { return 1.0; }\n");
+
+        assertTrue(compiles("  #  include <glue:spaced> // kept\n#include \"glue:quoted\"\n/* one */ #include <glue:after>\n",
+                "spaced() + quoted() + after()", includes, NO_RESOURCES));
+    }
+
+    @Test
+    void anIncludeLineMayBeCutByACommentOrALineBreak() {
+        Map<String, String> includes = Map.of(
+                "glue:commented", "float commented() { return 1.0; }\n",
+                "glue:broken", "float broken() { return 1.0; }\n");
+
+        // The extension is what allows a line break after a backslash, in the middle of a word too.
+        assertTrue(compiles("#extension GL_ARB_shading_language_420pack : require\n"
+                + "# /* one */ include <glue:commented>\n"
+                + "# \\\ninc\\\nlude \\\n<glue:bro\\\nken>\n", "commented() + broken()", includes, NO_RESOURCES));
+    }
+
+    @Test
+    void aLongRunOfSpacesIsReadToItsEnd() {
+        assertTrue(compiles("#" + " ".repeat(50_000) + "define ONE 1.0\n", "ONE", Map.of(), NO_RESOURCES));
+    }
+
+    @Test
+    void includesAreReadBeforeTheCompilerAsksForThem() {
+        List<Identifier> read = new ArrayList<>();
+        Function<Identifier, String> resources = location -> {
+            read.add(location);
+            return location.getPath().endsWith("outer.glsl") ? "#include <glue:inner.glsl>\n" : "";
+        };
+        ShaderSources sources = new ShaderSources(VERTEX, "#version 330\n#include <glue:outer.glsl>\n");
+        try (RuntimeShaderSource source = new RuntimeShaderSource(sources, resources)) {
+            source.getShader(Identifier.parse("glue:test"), ShaderType.FRAGMENT);
+            assertEquals(List.of(Identifier.parse("glue:shaders/include/outer.glsl"),
+                    Identifier.parse("glue:shaders/include/inner.glsl")), read);
+
+            assertNotNull(source.getInclude(Identifier.parse("glue:outer.glsl")));
+            assertNotNull(source.getInclude(Identifier.parse("glue:inner.glsl")));
+            assertNull(source.getInclude(Identifier.parse("glue:other.glsl")));
+            assertEquals(2, read.size());
+        }
     }
 
     @Test

@@ -110,7 +110,7 @@ public final class RuntimePipelines {
         replaced.compiled().close();
     }
 
-    /** Runs on the compiler's threads, inside a native callback: an unreadable file is reported by the shader. */
+    /** Runs on the compiler's threads: an unreadable file is reported by the shader. */
     private static @Nullable String readResource(Identifier location) {
         Optional<Resource> resource = Minecraft.getInstance().getResourceManager().getResource(location);
         if (resource.isEmpty()) return null;

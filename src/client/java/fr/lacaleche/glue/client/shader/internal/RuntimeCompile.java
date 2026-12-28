@@ -65,7 +65,7 @@ public final class RuntimeCompile {
         ended = true;
         try {
             CompiledRenderPipeline.Pending translated = translation.join();
-            if (translated != CompiledRenderPipeline.Pending.NULL) finishedThisFrame = true;
+            if (!refused()) finishedThisFrame = true;
             return scope.during(translated::finishCompile);
         } catch (CompletionException e) {
             scope.add("Couldn't compile pipeline (" + pipeline.getLocation() + "): " + e.getCause());
@@ -88,8 +88,11 @@ public final class RuntimeCompile {
         translation.thenAcceptAsync(translated -> scope.during(translated::finishCompile), Minecraft.getInstance());
     }
 
-    /** Whether the translation already failed, so that finishing costs nothing. */
+    /**
+     * Whether the translation already failed, so that finishing costs nothing. The game says why before it gives up;
+     * what it then returns cannot tell, since Iris wraps it.
+     */
     private boolean refused() {
-        return translation.isCompletedExceptionally() || translation.join() == CompiledRenderPipeline.Pending.NULL;
+        return translation.isCompletedExceptionally() || !scope.text().isEmpty();
     }
 }
