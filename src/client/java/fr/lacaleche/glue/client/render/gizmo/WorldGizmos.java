@@ -26,9 +26,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * The gizmos drawn in the world, after everything else, at the targets' positions. Where blocks hide a
- * gizmo, it shows dimmed through them; under an Iris shader pack it is drawn over everything instead. Client
- * thread only.
+ * The gizmos shown in the world, each at its {@link GizmoTarget}, over all that the world draws. What a block
+ * hides of one shows dimmed, with a shader pack as without. Client thread only.
  */
 public final class WorldGizmos {
 
@@ -92,12 +91,11 @@ public final class WorldGizmos {
 
         PreparedRenderType hidden = HIDDEN.prepare();
         PreparedRenderType visible = VISIBLE.prepare();
-        boolean overEverything = RenderCompat.isIrisShaderEnabled();
         List<Layer> layers = new ArrayList<>();
         for (GizmoMesh mesh : meshes) {
             int[] order = mesh.backToFront();
-            layers.add(layer(hidden, mesh, order, overEverything ? 1.0F : HIDDEN_ALPHA));
-            if (!overEverything) layers.add(layer(visible, mesh, order, 1.0F));
+            layers.add(layer(hidden, mesh, order, HIDDEN_ALPHA));
+            layers.add(layer(visible, mesh, order, 1.0F));
         }
         vertices.upload();
 
