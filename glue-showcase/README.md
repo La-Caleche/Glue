@@ -86,7 +86,7 @@ not change the world or the real player. Escape returns to the screen that was o
 `SceneTestAnchor` locates terrain even when the player is flying. The gizmo's saved transforms and
 history are preview-only. Picking uses translated unit cubes, as in the original demo; rotation and
 scale are not applied to the picking bounds. Each screen releases its render target and any pointer
-capture on removal. See the [scene guide](https://gitlab.lacaleche.cc/loccamy/java/glue-docs/-/blob/main/src/content/docs/rendering/scene-viewport.md).
+capture on removal. See the [scene guide](https://docs.lacaleche.cc/glue/rendering/scene-viewport).
 
 ## Fabric client tests
 

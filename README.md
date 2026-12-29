@@ -2,12 +2,12 @@
 
 Glue is a modular Fabric library for Minecraft 26.3 and Java 25. It
 provides typed registries, rendering pipelines and post effects, native dialogs, and Fabric client
-GameTest helpers. Colored dynamic lighting lives in [Lumos](https://gitlab.lacaleche.cc/loccamy/java/lumos),
-a separate mod built on Glue; Chromium web interfaces live in [Porthole](https://gitlab.lacaleche.cc/loccamy/java/porthole), which does not
+GameTest helpers. Colored dynamic lighting lives in [Lumos](https://gitlab.lacaleche.cc/minecraft/mods/lumos),
+a separate mod built on Glue; Chromium web interfaces live in [Porthole](https://gitlab.lacaleche.cc/minecraft/mods/porthole), which does not
 depend on Glue.
 
-- [Documentation](https://gitlab.lacaleche.cc/loccamy/java/glue-docs), maintained in the separate `glue-docs` repository
-- [Getting started](https://gitlab.lacaleche.cc/loccamy/java/glue-docs/-/blob/main/src/content/docs/getting-started.md)
+- [Documentation](https://docs.lacaleche.cc/glue/), maintained in the separate `la-caleche/docs` repository
+- [Getting started](https://docs.lacaleche.cc/getting-started)
 - [Showcase](glue-showcase/README.md)
 
 ## Projects
@@ -58,7 +58,7 @@ dependencies {
 ```
 
 Declare the `glue` mod id in `fabric.mod.json`. See
-[Getting Started](https://gitlab.lacaleche.cc/loccamy/java/glue-docs/-/blob/main/src/content/docs/getting-started.md) for dependency relationships and setup.
+[Getting Started](https://docs.lacaleche.cc/getting-started) for dependency relationships and setup.
 
 `glue-gametest` is a development dependency. Put it in a dedicated testmod or development source
 set, never in the dependency graph or descriptor of a released mod.
@@ -126,4 +126,4 @@ Use `runClientSodium` or `runClientIris` for the optional rendering integrations
 `app.version` in `gradle.properties` is the release version. A pushed tag triggers CI publication of
 `glue`, `glue-gametest` and the Gradle plugin and stores the showcase jar as an artifact. Before tagging, verify
 that the tag name exactly matches `app.version`; use an annotated, unprefixed tag to match existing
-releases. Tag `glue-docs` with the same version to publish the matching documentation.
+releases. The documentation has its own version, published by a tag of `la-caleche/docs`.

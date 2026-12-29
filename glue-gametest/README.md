@@ -246,7 +246,7 @@ screen cleanup. There is no parallel execution engine or string-based tool regis
 
 Rendering tests build a reproducible arena instead of modifying an existing world. The Lumos
 scenarios left with Lumos for its own repository, and the web scenarios with
-[Porthole](https://gitlab.lacaleche.cc/loccamy/java/porthole); both run on these helpers.
+[Porthole](https://gitlab.lacaleche.cc/minecraft/mods/porthole); both run on these helpers.
 
 ### Verification notes
 
@@ -261,5 +261,5 @@ scenario requires a human to cancel OS dialogs and was not exercised during this
 inventory test propagated its assertion into a Gradle failure, but ended with Windows native status
 `0xC0000409` during JCEF shutdown; that failure-shutdown path still needs dedicated investigation.
 
-The public site is maintained in `glue-docs`; its matching page requires a separate update when that
-repository is accessible.
+The public site, [docs.lacaleche.cc](https://docs.lacaleche.cc), is maintained in `la-caleche/docs`; its matching page needs a
+separate update.
