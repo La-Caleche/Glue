@@ -1,4 +1,6 @@
 pluginManagement {
+    includeBuild("glue-runs-gradle")
+
     repositories {
         gradlePluginPortal()
         mavenCentral()

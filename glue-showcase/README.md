@@ -17,8 +17,8 @@ synced content — blocks, items, data components, block entities, creative tab;
 | Sodium | `runClientSodium` | `clientTestSodium` |
 | Iris + Sodium | `runClientIris` | `clientTestIris` |
 
-Interactive clients share `../.run/client-26.3` relative to the repository root; the dedicated server
-uses `../.run/server-26.3`. Their options, worlds and shaderpacks are ordinary Minecraft profile files.
+Interactive clients share one folder and the dedicated server has its own, both
+[outside the project](../README.md#run-the-showcase) when `lc.occamy.runs` is set. Their options, worlds and shaderpacks are ordinary Minecraft profile files.
 Client tests instead own isolated directories under `glue-showcase/build/run/<task-name>`.
 The rendering stack is chosen by the task, not a project-wide property. No periodic screenshot job
 is installed during normal play: use the showcase commands, F2, or an explicit test scenario.

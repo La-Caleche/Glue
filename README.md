@@ -17,10 +17,11 @@ depend on Glue.
 | `glue` | `glue` | both | Registries, packets/codecs, data components, math, shapes and history; on the client, pipelines, post effects, materials, outlines, scenes, compatibility and native dialogs. |
 | `glue-gametest` | `glue-gametest` | client, development | Fabric client GameTest helpers: UI input, assertions, async waits and Iris. |
 | `glue-showcase` | `glue-showcase` | both, development | Runnable demos and integration scenarios. |
+| `glue-runs-gradle` | none, a Gradle plugin | development | `fr.lacaleche.glue.runs`: a mod's client, server, Sodium and Iris profiles, and client tests. |
 
 Glue is one mod, built from the repository root. `src/main` holds what runs on both sides and
 `src/client` what runs only on the client; Loom marks the client entries in the jar, so a dedicated
-server never loads them. `glue` and `glue-gametest` are published. `glue-showcase` is built as a
+server never loads them. `glue`, `glue-gametest` and the Gradle plugin are published. `glue-showcase` is built as a
 development artifact but is not published by release CI. Fabric API is required; Iris and Sodium
 integrations are optional and runtime-guarded. Packages named `internal` are not supported API.
 
@@ -64,6 +65,7 @@ set, never in the dependency graph or descriptor of a released mod.
 Its [Fabric client-test helpers](glue-gametest/README.md) provide sequential UI scenarios under
 the showcase's `src/test/e2e`, discovered automatically and runnable with
 `:glue-showcase:clientTest`. `:glue-showcase:listClientTests` lists them without launching Minecraft.
+The plugin `fr.lacaleche.glue.runs` [sets them up](glue-gametest/README.md#build-integration).
 
 ## Build
 
@@ -111,7 +113,8 @@ from `REPOSILITE_TOKEN_NAME` / `REPOSILITE_TOKEN_SECRET`, or from
 
 </details>
 
-The client uses `../.run/client-26.3`; the dedicated server uses `../.run/server-26.3` (relative to the repo root). Launch profiles and client-test
+The client and the dedicated server run in `client-<minecraft>` and `server-<minecraft>` of the folder that the Gradle
+property `lc.occamy.runs` names, and in `run/client` and `run/server` without it. Launch profiles and client-test
 commands are documented in the [showcase README](glue-showcase/README.md). The first server launch
 stops for the Minecraft EULA; set `eula=true` in that profile's `eula.txt` before restarting it.
 Use `runClientSodium` or `runClientIris` for the optional rendering integrations, and
@@ -121,6 +124,6 @@ Use `runClientSodium` or `runClientIris` for the optional rendering integrations
 ## Release
 
 `app.version` in `gradle.properties` is the release version. A pushed tag triggers CI publication of
-`glue` and `glue-gametest` and stores the showcase jar as an artifact. Before tagging, verify
+`glue`, `glue-gametest` and the Gradle plugin and stores the showcase jar as an artifact. Before tagging, verify
 that the tag name exactly matches `app.version`; use an annotated, unprefixed tag to match existing
 releases. Tag `glue-docs` with the same version to publish the matching documentation.

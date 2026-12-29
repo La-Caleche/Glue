@@ -1,6 +1,21 @@
 plugins {
     id("net.fabricmc.fabric-loom")
     id("fr.lacaleche.caldle")
+    id("fr.lacaleche.glue.runs")
+}
+
+glueRuns {
+    client("Glue Showcase")
+    server("Glue Showcase Server")
+    renderProfiles()
+    clientTests()
+}
+
+// The plugin asks for the published glue-gametest; here it is the project beside.
+configurations.configureEach {
+    resolutionStrategy.dependencySubstitution {
+        substitute(module("fr.lacaleche.glue:glue-gametest")).using(project(":glue-gametest"))
+    }
 }
 
 dependencies {
@@ -14,48 +29,9 @@ dependencies {
     compileOnly(libs.iris)
 }
 
-loom {
-    runs {
-        named("client") {
-            client()
-            configName = "Glue Showcase"
-            ideConfigGenerated(true)
-            runDir("../../.run/client-26.3")
-        }
-
-        named("server") {
-            server()
-            configName = "Glue Showcase Server"
-            ideConfigGenerated(true)
-            runDir("../../.run/server-26.3")
-        }
-    }
-}
-
 fabricApi {
     // Writes src/main/generated, which joins the resources; the block shapes come from here.
     configureDataGeneration {
         modId.set("glue-showcase")
     }
-
-    configureTests {
-        createSourceSet.set(true)
-        modId.set("glue-showcase-tests")
-        enableGameTests.set(false)
-        // The shared convention supplies per-profile tasks with native --tests options.
-        enableClientGameTests.set(false)
-    }
 }
-
-sourceSets.named("gametest") {
-    java.setSrcDirs(listOf("src/test/e2e/java"))
-    resources.setSrcDirs(listOf("src/test/e2e/resources"))
-}
-
-dependencies {
-    "gametestImplementation"(project(":glue-gametest"))
-    "gametestAnnotationProcessor"(project(":glue-gametest"))
-}
-
-apply(from = rootProject.file("gradle/render-profiles.gradle.kts"))
-apply(from = rootProject.file("gradle/client-tests.gradle.kts"))

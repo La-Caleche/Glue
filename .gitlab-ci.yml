@@ -33,9 +33,11 @@ check:
 publish:
   stage: publish
   script:
-    - ./gradlew test
-        :publish
+    # In one build, the plugin's tasks would not wait for Glue's tests, and it would be published without them.
+    - ./gradlew test :glue-runs-gradle:check
+    - ./gradlew :publish
         :glue-gametest:publish
+        :glue-runs-gradle:publish
         :glue-showcase:jar
   artifacts:
     paths:

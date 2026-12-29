@@ -3,8 +3,6 @@ plugins {
     id("fr.lacaleche.caldle")
 }
 
-// Everything identical across the library and its development modules lives here; build files
-// declare only what is genuinely project-specific (extra dependencies, access wideners, run configs).
 allprojects {
     apply(plugin = "net.fabricmc.fabric-loom")
     apply(plugin = "fr.lacaleche.caldle")
@@ -40,7 +38,6 @@ allprojects {
     }
 }
 
-// The library itself: `src/main` runs on both sides, `src/client` only on the client.
 loom {
     splitEnvironmentSourceSets()
 
@@ -80,13 +77,16 @@ dependencies {
     }
 }
 
-// Client tests exercise rendering, viewport and file-dialog code without starting Minecraft.
 sourceSets.test {
     compileClasspath += client.output + client.compileClasspath
     runtimeClasspath += client.output + client.runtimeClasspath
 }
 
-// The published artifacts: the library and the client test helpers.
+// The plugin is a build of its own, which these two tasks would leave out.
+val runsPlugin = gradle.includedBuild("glue-runs-gradle")
+tasks.check { dependsOn(runsPlugin.task(":check")) }
+tasks.named("publishToMavenLocal") { dependsOn(runsPlugin.task(":publishToMavenLocal")) }
+
 tasks.register("libraryJars") {
     group = "build"
     description = "Builds the jar of every published project into build/libs/"

@@ -153,8 +153,7 @@ normal game profile. See the [asset guide](../glue-showcase/src/test/assets/READ
 
 ## Automatic discovery
 
-The showcase configures Loom's `fabricApi.configureTests` with a dedicated `gametest` source set,
-mapped to `src/test/e2e/java` and `src/test/e2e/resources`. **Adding a public concrete implementation
+The test mod is the `gametest` source set, in `src/test/e2e/java` and `src/test/e2e/resources`. **Adding a public concrete implementation
 of `FabricClientGameTest` is enough.** No registry or JSON entry needs to be maintained. Inheritance
 from a fixture and public static nested classes are supported. Fabric needs a public no-argument
 constructor; invalid implementations are diagnosed at compilation.
@@ -195,29 +194,39 @@ Loom. Test outputs do not enter showcase or library jars. Ordinary JUnit tests s
 
 ### Build integration
 
-The JDK annotation processor is shipped in `glue-gametest` and registered through Java's service
-loader. Add the module to both the test compilation and annotation-processor configurations:
+The Gradle plugin `fr.lacaleche.glue.runs`, published with Glue and at its version, declares every run
+of a mod. Its block comes after `loom {}` and before `dependencies {}`; the order inside it is free:
 
 ```kotlin
-dependencies {
-    "gametestImplementation"(project(":glue-gametest"))
-    "gametestAnnotationProcessor"(project(":glue-gametest"))
+import java.time.Duration
+
+plugins {
+    id("net.fabricmc.fabric-loom")
+    id("fr.lacaleche.glue.runs") version "<version>"
 }
-apply(from = rootProject.file("gradle/client-tests.gradle.kts"))
+
+glueRuns {
+    client("My Mod")
+    server("My Mod Server")
+    renderProfiles()
+    clientTests { timeout = Duration.ofMinutes(45) }
+}
 ```
 
-Configure the `gametest` source set through `fabricApi.configureTests` with both generated run
-types disabled; this convention supplies the launch tasks. The reusable
-[Gradle integration](../gradle/client-tests.gradle.kts) reads the generated
-`META-INF/glue/client-tests.tsv`, applies the selection and writes a per-task test-mod jar under
-`build/client-test-mods/`. The source descriptor keeps its `fabric-client-gametest` array empty.
-Compiled resources are never rewritten per selection. Each task replaces the test source-set roots
-on its runtime classpath with its own jar, which contains the selected entrypoints and test resources,
-but not the game-profile assets. Fabric remains the only test executor.
-For another project, use the published Glue coordinate on its annotation-processor configuration
-and reuse the integration script with its `gametest` source set and test-mod descriptor. The script
-uses the root project's already resolved Loom plugin API. The optional `sodium` and `iris` runtime
-source sets are supplied by [render-profiles.gradle.kts](../gradle/render-profiles.gradle.kts) in this repository.
+| Written | Does |
+|---|---|
+| the plugin alone | Loom's `client` and `server` run in `client-<minecraft>` and `server-<minecraft>` of the folder the Gradle property `lc.occamy.runs` names, or in `run/client` and `run/server` of the root project without it. |
+| `client(name) {}`, `server(name) {}` | Names Loom's run and gives it a launch in the IDE. The braces configure Loom's own run: `sourceSet = "gametest"` loads the test mod in the client. |
+| `renderProfiles()` | `runClientSodium`, and `runClientIris` on top of it: the same client with the `sodium` and `iris` libraries of `gradle/libs.versions.toml`. |
+| `clientTests {}` | The test mod, with `glue-gametest` and its annotation processor, then `listClientTests`, `clientTest` and one more task per render profile. A launch is stopped after `timeout`, ten minutes by default. `-Ptracy` streams it to a Tracy viewer. |
+
+The processor writes `META-INF/glue/client-tests.tsv` beside the compiled tests. A task reads it, applies
+the selection and writes its own test-mod jar under `build/client-test-mods/`, whose descriptor names
+the selected tests in `fabric-client-gametest`, whatever the source one holds there. Compiled resources
+are never rewritten per selection. Each task empties its game folder, copies `src/test/assets` into it when the mod has
+one, and replaces the test source-set roots on its runtime classpath with its own jar,
+which contains the selected entrypoints and test resources, but not the game-profile assets. Fabric
+remains the only test executor.
 
 Discovery uses javac's type model, not reflection or a runtime classpath scan. It never instantiates
 tests or bootstraps Minecraft. The processor is deliberately non-incremental because it indexes

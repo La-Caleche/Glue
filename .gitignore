@@ -1,63 +1,30 @@
-# gradle
-
+# Gradle and Fabric
 .gradle/
 build/
-out/
-classes/
+run/
+logs/
 
-# eclipse
+# Caldle's local dependency overrides
+.deps-overrides.properties
 
-*.launch
-
-# idea
-
+# IDEs
 .idea/
 *.iml
-*.ipr
-*.iws
-
-# vscode
-
-.settings/
 .vscode/
-bin/
+.settings/
 .classpath
 .project
+bin/
+out/
 
-# macos
-
-*.DS_Store
-
-# fabric
-
-run/
-run-server/
-
-# java
-
+# The JVM and the system
 hs_err_*.log
 replay_*.log
 *.hprof
 *.jfr
+.DS_Store
 
-iconsrc/glyphter-font.zip
-
-dev/
-
-# local tooling / review artifacts
-
-repomix-output.xml
-*.diff
-logs/
-/reviews/
-
-design-system
-editor-design
-
-# Generated files left by the parked Obscura branch.
-/obscure-experiment/
-
-# Local third-party client-test fixtures; configuration and setup notes remain versioned.
+# Third-party client-test fixtures, kept on this disk; their setup notes are versioned.
 /glue-showcase/src/test/assets/shaderpacks/*
 !/glue-showcase/src/test/assets/shaderpacks/README.md
 /glue-showcase/src/test/assets/resourcepacks/
