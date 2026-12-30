@@ -17,7 +17,7 @@ depend on Glue.
 | `glue` | `glue` | both | Registries, packets/codecs, data components, math, shapes and history; on the client, pipelines, post effects, materials, outlines, scenes, compatibility and native dialogs. |
 | `glue-gametest` | `glue-gametest` | client, development | Fabric client GameTest helpers: UI input, assertions, async waits and Iris. |
 | `glue-showcase` | `glue-showcase` | both, development | Runnable demos and integration scenarios. |
-| `glue-runs-gradle` | none, a Gradle plugin | development | `fr.lacaleche.glue.runs`: a mod's client, server, Sodium and Iris profiles, and client tests. |
+| `glue-runs-gradle` | none, a Gradle plugin | development | `fr.lacaleche.glue.runs`: a mod's client, server, Sodium and Iris profiles, client tests, and their launches in IntelliJ. |
 
 Glue is one mod, built from the repository root. `src/main` holds what runs on both sides and
 `src/client` what runs only on the client; Loom marks the client entries in the jar, so a dedicated

@@ -220,6 +220,11 @@ glueRuns {
 | `renderProfiles()` | `runClientSodium`, and `runClientIris` on top of it: the same client with the `sodium` and `iris` libraries of `gradle/libs.versions.toml`. |
 | `clientTests {}` | The test mod, with `glue-gametest` and its annotation processor, then `listClientTests`, `clientTest` and one more task per render profile. A launch is stopped after `timeout`, ten minutes by default. `-Ptracy` streams it to a Tracy viewer. |
 
+IntelliJ gets the launches at each import of the Gradle project, in the folder `.run/` of the root project. It reads
+them there when the mod is opened alone, and when it is linked in another project. That folder keeps itself out of git.
+The plugin writes its launches again at each import, and takes away those whose run is gone: to change one, copy it
+under another name. A launch you made there yourself stays.
+
 The processor writes `META-INF/glue/client-tests.tsv` beside the compiled tests. A task reads it, applies
 the selection and writes its own test-mod jar under `build/client-test-mods/`, whose descriptor names
 the selected tests in `fabric-client-gametest`, whatever the source one holds there. Compiled resources

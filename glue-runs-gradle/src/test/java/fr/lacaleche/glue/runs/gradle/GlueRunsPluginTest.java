@@ -1,13 +1,16 @@
 package fr.lacaleche.glue.runs.gradle;
 
+import fr.lacaleche.glue.runs.gradle.internal.LaunchFolder;
 import net.fabricmc.loom.api.LoomGradleExtensionAPI;
 import net.fabricmc.loom.configuration.ide.RunConfigSettings;
 import org.gradle.api.GradleException;
 import org.gradle.api.Project;
+import org.gradle.api.Task;
 import org.gradle.api.artifacts.ExcludeRule;
 import org.gradle.api.artifacts.ModuleDependency;
 import org.gradle.api.artifacts.VersionCatalog;
 import org.gradle.api.artifacts.VersionCatalogsExtension;
+import org.gradle.api.internal.TaskInternal;
 import org.gradle.api.tasks.SourceSet;
 import org.gradle.api.tasks.SourceSetContainer;
 import org.gradle.testfixtures.ProjectBuilder;
@@ -24,6 +27,8 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -157,6 +162,27 @@ class GlueRunsPluginTest {
         assertEquals(Duration.ofMinutes(45), this.tests("clientTestIris").getTimeout().get());
     }
 
+    /** Loom needs the game to write a launch: here a file stands for one, among what its task says it writes. */
+    @Test
+    void afterLoomEachProjectMovesItsLaunchesToTheFolderOfTheRoot() throws IOException {
+        Project editor = this.child("editor");
+        Project engine = this.child("engine");
+        ProjectBuilder.builder().withName("plain").withParent(this.project).build();
+        new LaunchFolder(this.folder.toFile()).replace(":plain", List.of(this.launch("plain")));
+
+        for (Project imported : List.of(this.project, editor, engine, this.project)) this.importInIntelliJ(imported);
+
+        assertEquals(Set.of("mod.run.xml", "editor.run.xml", "engine.run.xml"), this.launches());
+    }
+
+    /** Its files are gone each time: up to date, it would write none, and the next import would fail. */
+    @Test
+    void gradleNeverTakesTheLaunchesOfLoomForUpToDate() {
+        TaskInternal loom = (TaskInternal) this.project.getTasks().getByName("ideaSyncTask");
+
+        assertTrue(loom.getReasonNotToTrackState().isPresent());
+    }
+
     @Test
     void refusesATestModWithoutAnId() throws IOException {
         Files.writeString(this.folder.resolve("src/test/e2e/resources/fabric.mod.json"), "{ \"schemaVersion\": 1 }");
@@ -174,6 +200,34 @@ class GlueRunsPluginTest {
         Exception refusal = assertThrows(Exception.class, () -> bare.getPluginManager().apply(GlueRunsPlugin.class));
 
         assertEquals("Apply Fabric Loom before fr.lacaleche.glue.runs", refusal.getCause().getMessage());
+    }
+
+    private Project child(String name) {
+        Project child = ProjectBuilder.builder().withName(name).withParent(this.project)
+                .withProjectDir(this.folder.resolve(name).toFile()).build();
+        child.getPluginManager().apply("net.fabricmc.fabric-loom");
+        child.getPluginManager().apply(GlueRunsPlugin.class);
+        return child;
+    }
+
+    private void importInIntelliJ(Project project) throws IOException {
+        project.getExtensions().getByType(LoomGradleExtensionAPI.class).getRuns()
+                .configureEach(run -> run.getGenerateRunConfig().set(false));
+        Task loom = project.getTasks().getByName("ideaSyncTask");
+        loom.getOutputs().file(this.launch(project == this.project ? "mod" : project.getName()));
+        for (Task next : loom.getFinalizedBy().getDependencies(loom)) {
+            next.getActions().forEach(action -> action.execute(next));
+        }
+    }
+
+    private File launch(String name) throws IOException {
+        Path launches = Files.createDirectories(this.folder.resolve(".idea/runConfigurations"));
+        return Files.writeString(launches.resolve(name + ".xml"), "").toFile();
+    }
+
+    private Set<String> launches() {
+        return Stream.of(this.folder.resolve(".run").toFile().list()).filter(name -> name.endsWith(".run.xml"))
+                .collect(Collectors.toSet());
     }
 
     private RunConfigSettings run(String name) {
